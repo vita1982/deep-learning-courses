@@ -702,11 +702,12 @@ $$\mathbf{y}_i = f\big(\mathbf{x}_i,\ (\mathbf{x}_1, \mathbf{x}_1), \ldots, (\ma
         <figcaption>橙色高亮即 Position-wise FFN：注意力负责"混合"位置间的信息，FFN 负责在每个位置上独立做非线性变换——两者分工明确。</figcaption>
     </figure>
 <div class="merge-text">
-<p>每个变换器块里还有一个<strong>位置前馈网络</strong>：同一个两层 MLP 对每个位置<strong>独立</strong>作用，位置间不交换信息。拆开来看：</p>
-<ul>
-        <li><strong>怎么算</strong>：FFN(x) = ReLU(xW₁+b₁)W₂+b₂——\(d\) 维先扩到 \(d_{ff}\)（常取 4d，如 768→3072）、再压回 \(d\) 维；ReLU 提供非线性，维度不变块才能堆叠；</li>
-        <li><strong>等价视角</strong>：把（批量， 序列长， 特征）<strong>重新整形</strong>为（批量×序列长， 特征），逐行过 MLP 再折回 3-D——这<strong>等价于两个 \(1 \times 1\) 卷积层</strong>：1×1 卷积只看当前位置、只混合通道维，即每位置独立线性变换，两个串联（夹 ReLU）就是逐位置两层 MLP；</li>
-        <li><strong>为什么需要它</strong>：注意力对 value 只是加权平均（线性操作），表达力有限，FFN 补上非线性。<strong>分工：注意力管跨位置交流，FFN 管位置内加工。</strong></li>
+<p>每个变换器块里还有一个<strong>位置前馈网络</strong>。名字拆开看：position-wise = <strong>逐位置</strong>——同一个 MLP 对每个位置<strong>独立</strong>作用，位置间不交换信息；FFN = 前馈网络，就是一个两层 MLP。</p>
+<ul style="font-size:15px;line-height:1.5;">
+        <li><strong>为什么要"重新整形"</strong>：输入是三维张量（批量, 序列长, 特征维 \(d\)）。把前两维合并成行后，每一行就是"某个样本某个位置"的 \(d\) 维向量，MLP 逐行独立作用——"逐位置"就是这样实现的；变换完再折回三维，后续子层照常接手。</li>
+        <li><strong>两层 MLP 的结构</strong>：FFN(x) = ReLU(xW₁+b₁)W₂+b₂——先把 \(d\) 维扩到隐含维 \(d_{ff}\)（常取 4d，如 768→3072），经 ReLU 非线性后再压回 \(d\) 维。输入输出维度相同，变换器块才能原样堆叠。</li>
+        <li><strong>为什么等价于两个 \(1 \times 1\) 卷积</strong>：1×1 卷积只看当前位置、只混合特征（通道）维——恰好就是"每个位置独立的线性变换"；两个 1×1 卷积串联（中间夹 ReLU）就是逐位置的两层 MLP（第 04 讲 1×1 卷积"升降维、不动位置"的用法正是同一件事）。</li>
+        <li><strong>为什么注意力之外还需要它</strong>：注意力对 value 只是<strong>加权平均</strong>（线性操作），表达力有限；FFN 补上逐位置的非线性加工。<strong>分工：注意力管"跨位置交流信息"，FFN 管"位置内部加工特征"。</strong></li>
     </ul>
 </div>
   </div>
