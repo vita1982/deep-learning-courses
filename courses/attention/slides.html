@@ -670,7 +670,7 @@ $$\mathbf{y}_i = f\big(\mathbf{x}_i,\ (\mathbf{x}_1, \mathbf{x}_1), \ldots, (\ma
 </div>
 <figure style="margin:2px 0 0;">
         <img src="images/multihead.jpg" alt="多头注意力：多组 Dense 投影加注意力后拼接" loading="lazy" style="max-height:175px !important;width:auto;">
-        <figcaption>多头注意力结构：左侧 \(h\) 组独立 Dense 投影对应"① 分头"，中间各头独立做注意力，右侧拼接与最后的 Dense 对应"② 拼接、③ 融合"。</figcaption>
+        <figcaption>多头注意力结构（自下而上读）：底部"查询 / 键 / 值"分别经过 \(h\) 组独立 Dense 投影——对应"① 分头"；中间 \(h\) 个"注意力"模块各自独立计算；顶部先把各头输出"连结"成一个大向量（对应"② 拼接"），再经全连接层融合成最终输出（对应"③ 融合"）。</figcaption>
     </figure>
   </div>
 </section>
