@@ -402,12 +402,12 @@
     </ul>
     <figure>
         <img src="images/transformer_arch.jpg" alt="seq2seq+注意力 与 Transformer 架构对比" loading="lazy">
-        <figcaption>左：seq2seq+注意力（循环层 + 注意力）。右：Transformer 的变换器块——编码器、解码器各堆叠 \(n\) 个相同的块，块内是"多头注意力 → Add &amp; Norm → 位置前馈网络 → Add &amp; Norm"；底部嵌入层之外加入位置编码来补充顺序信息。</figcaption>
+        <figcaption>左：seq2seq+注意力（循环层 + 注意力）。右：Transformer 的变换器块——编码器、解码器各堆叠 \(n\) 个相同的块，块内是"多头注意力 → Add &amp; Norm → 逐位置前馈网络 → Add &amp; Norm"；底部嵌入层之外加入位置编码来补充顺序信息。</figcaption>
     </figure>
     <p><strong>对照这张图，从左到右把架构读清楚：</strong></p>
     <ol>
         <li><strong>左图是第 3 章的 seq2seq + 注意力</strong>（混合方案）：编码器、解码器的主体仍是 Recurrent layer（n× 堆叠），注意力只是架在中间的外挂检索层——key/value 来自编码器各步输出，query 来自解码器。</li>
-        <li><strong>右图是 Transformer</strong>：循环层整个消失。编码器（左块，×n）与解码器（右块，×n）完全由两类蓝色子层堆成——<strong>多头注意力</strong>与<strong>位置前馈网络</strong>，每个子层外面都包一层 Add &amp; Norm。</li>
+        <li><strong>右图是 Transformer</strong>：循环层整个消失。编码器（左块，×n）与解码器（右块，×n）完全由两类蓝色子层堆成——<strong>多头注意力</strong>与<strong>逐位置前馈网络</strong>，每个子层外面都包一层 Add &amp; Norm。</li>
         <li><strong>三处注意力在图中的位置</strong>：编码器块底部的多头注意力 = <strong>编码器自注意力</strong>（源句内部互相关注）；解码器块底部的多头注意力 = <strong>解码器自注意力</strong>（带掩码，不能偷看未来）；解码器块<em>中部</em>的多头注意力 = <strong>编码器—解码器注意力</strong>——它的 key/value 由图中标注 "State" 的横线从编码器顶端引来，query 来自解码器下方子层。这正是 3.2 节"回头看"的继承者，且编码器状态由此传递到解码器的<em>每一块</em>。<strong>箭头读法</strong>：每个多头注意力框下方的三根箭头 = Q、K、V 三个输入。此处中间直上的箭头来自下方解码器（query），左、右两根弯箭头都来自编码器引来的 State 线——K、V 同源，一条"总线"到框前再分成两个箭头。对比编码器块底部的自注意力：三根箭头全部来自下方同一处（Q = K = V 同源）。</li>
         <li><strong>底部的 Positional Encoding</strong>：两侧嵌入层之后都叠加位置编码——自注意力本身不含顺序（5.1 节），顺序信息由此注入。</li>
         <li><strong>整体数据流</strong>：源句从编码器底部进入、逐块向上；解码器逐块向上、顶端 Dense 输出词表概率。骨架仍是"编码器—解码器"，但每一层的计算都可以并行。</li>
@@ -436,8 +436,8 @@
         <div class="lab-note">一个头可能关注<b>语法搭配</b>，另一个头关注<b>指代关系</b>，还有头关注<b>位置远近</b>——多头让模型同时从多个角度审视序列，类似 CNN 用多个卷积核提取多种模式。</div>
     </div>
 
-    <h3><span class="sec-no">5.4</span>位置前馈网络（Position-wise FFN）</h3>
-    <p>每个变换器块里还有一个<strong>位置前馈网络</strong>，它对每个位置独立地过同一个两层 MLP。按讲义里的等价视角来看它的计算：</p>
+    <h3><span class="sec-no">5.4</span>逐位置前馈网络（Position-wise FFN）</h3>
+    <p>每个变换器块里还有一个<strong>逐位置前馈网络</strong>，它对每个位置独立地过同一个两层 MLP。按讲义里的等价视角来看它的计算：</p>
     <ul>
         <li>将输入（批量大小，序列长度，特征集大小）<strong>重新整形</strong>为（批量 × 序列长度，特征集大小）；</li>
         <li>用<strong>两层 MLP</strong> 变换；</li>
@@ -447,18 +447,18 @@
     <p><strong>把这段话逐句拆开：</strong></p>
     <ol>
         <li><strong>名字的意思</strong>：position-wise = "逐位置"——同一个 MLP 对每个位置<strong>独立</strong>作用，位置之间不交换信息；FFN = 前馈网络，就是一个两层 MLP。</li>
-        <li><strong>为什么要重新整形</strong>：输入是三维张量（批量, 序列长度, 特征维 d）。把前两维合并成行后，每一行就是"某个样本某个位置"的 d 维向量，MLP 逐行独立作用——这正是"逐位置"的实现方式；变换完再折回三维，后续子层照常接手。</li>
+        <li><strong>为什么要重新整形</strong>：核心一句话——<strong>MLP 只认"样本—特征"的二维矩阵，它没有"序列位置"的概念</strong>；reshape 是为了让所有 token 都能共用同一个 MLP、独立计算，算完再恢复回三维结构。拆开看：① 输入是三维 [批量, 序列长, d]——一批样本、每个样本一串 token、每个 token 是 d 维特征向量；② MLP 只接收二维 [N, 特征维]，每行是一个独立样本，于是把前两维合并为 [批量×序列长, d]——原来每个位置上的 token 变成矩阵里单独的一行，MLP 对每行独立运算、各行之间互不通信，恰好实现"逐位置"；③ 算完再 reshape 回 [批量, 序列长, d]，恢复"哪条样本、第几个位置"的结构，后面的残差连接和下一个 Transformer 层才能正常接手。<strong>两个易混淆点</strong>：重新整形<em>不是</em>为了融合不同位置——恰恰相反，是为了保证位置之间<em>不</em>交换信息；用 PyTorch 写 FFN 时通常看不到手写的 reshape，是因为框架内部的线性层自动做了广播处理，底层逻辑完全相同。</li>
         <li><strong>两层 MLP 的结构</strong>：\(\mathrm{FFN}(\mathbf{x}) = \mathrm{ReLU}(\mathbf{x} W_1 + b_1) W_2 + b_2\)——先把 d 维扩到更大的隐含维 \(d_{ff}\)（通常取 4d，如 768 → 3072），经 ReLU 非线性，再压回 d 维。输入输出维度相同，变换器块才能原样堆叠。</li>
         <li><strong>为什么等价于两个 1×1 卷积</strong>：1×1 卷积在序列维上只看当前位置、只混合特征（通道）维——恰好就是"每个位置独立的线性变换"；两个 1×1 卷积串联（中间夹 ReLU）就是逐位置的两层 MLP。第 04 讲卷积中 1×1 卷积"升维降维、不动位置"的用法，正是同一件事。</li>
         <li><strong>为什么注意力之外还需要它</strong>：注意力对 value 只是<strong>加权平均</strong>——对 value 是线性操作，表达力有限；FFN 补上逐位置的非线性加工。<strong>分工：注意力管"跨位置交流信息"，FFN 管"位置内部加工特征"。</strong></li>
     </ol>
     <figure>
-        <img src="images/ffn_highlight.jpg" alt="变换器块中的位置前馈网络（高亮）" loading="lazy">
+        <img src="images/ffn_highlight.jpg" alt="变换器块中的逐位置前馈网络（高亮）" loading="lazy">
         <figcaption>橙色高亮即 Position-wise FFN：注意力负责"混合"位置间的信息，FFN 负责在每个位置上独立做非线性变换——两者分工明确。</figcaption>
     </figure>
 
     <h3><span class="sec-no">5.5</span>添加与归一化（Add &amp; Norm）</h3>
-    <p>它包裹在<strong>每一个子层</strong>（多头注意力、位置前馈 FFN）外面，是能堆几十层 Transformer 的关键。两个组件分工明确：<strong>Add = 残差连接</strong>，<strong>Norm = 层归一化（Layer Normalization）</strong>。</p>
+    <p>它包裹在<strong>每一个子层</strong>（多头注意力、逐位置 FFN）外面，是能堆几十层 Transformer 的关键。两个组件分工明确：<strong>Add = 残差连接</strong>，<strong>Norm = 层归一化（Layer Normalization）</strong>。</p>
     $$y = \mathrm{LayerNorm}\big(x + F(x)\big)$$
     <p>其中 \(F(x)\) 就是子层（注意力模块 / FFN 模块）；次序是<strong>先残差相加、再做 LayerNorm</strong>（Post-LN 结构，原始论文版本）。</p>
     <figure>
