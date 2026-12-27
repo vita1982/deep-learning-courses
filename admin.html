@@ -183,7 +183,7 @@
 
     var lastData = null;
     var selectedTerm = '__all__';
-    var collapsedTerms = {};
+    var collapsedTerms = Object.create(null);
     var progSearch = '';
 
     function renderAuthHint(is403) {
@@ -343,8 +343,10 @@
         for (var i = 0; i < cards.length; i++) {
             var body = cards[i].querySelector('.grade-body');
             var arrow = cards[i].querySelector('.grade-arrow');
+            var headEl = cards[i].querySelector('.grade-head');
             if (body) body.style.display = open ? '' : 'none';
             if (arrow) arrow.textContent = open ? '▾' : '▸';
+            if (headEl) headEl.setAttribute('aria-expanded', open ? 'true' : 'false');
         }
     }
 
@@ -427,6 +429,7 @@
             head.className = 'grade-head';
             head.setAttribute('tabindex', '0');
             head.setAttribute('role', 'button');
+            head.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 
             var hl = document.createElement('div');
             hl.className = 'grade-head-left';
@@ -596,6 +599,7 @@
                 var nowOpen = body.style.display === 'none';
                 body.style.display = nowOpen ? '' : 'none';
                 arrow.textContent = nowOpen ? '▾' : '▸';
+                head.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
                 collapsedTerms[ckKey] = !nowOpen;
             }
             head.addEventListener('click', toggleGroup);
@@ -645,7 +649,7 @@
         data.progress.forEach(function (p) {
             (progByUser[p.user_id] = progByUser[p.user_id] || {})[p.chapter] = p;
         });
-        var regAllIds = {};
+        var regAllIds = Object.create(null);
         students.forEach(function (u) { regAllIds[u.student_id] = true; });
 
         var toolbar = document.createElement('div');
@@ -665,16 +669,19 @@
         var bExp = document.createElement('button');
         bExp.type = 'button'; bExp.textContent = '全部展开';
         bExp.addEventListener('click', function () {
-            collapsedTerms = {};
+            collapsedTerms = Object.create(null);
             setAllGradeBodies(true);
         });
         var bCol = document.createElement('button');
         bCol.type = 'button'; bCol.textContent = '全部收起';
         bCol.addEventListener('click', function () {
-            var cards = document.querySelectorAll('#grade-groups .grade-card');
-            for (var ci = 0; ci < cards.length; ci++) {
-                collapsedTerms[cards[ci].getAttribute('data-gk')] = true;
+            var next = Object.create(null);
+            if (lastData) {
+                (lastData.users || []).forEach(function (u) { if (u.role !== 'admin' && termOf(u)) next[termOf(u)] = true; });
+                (lastData.roster || []).forEach(function (r) { if (termOf(r)) next[termOf(r)] = true; });
             }
+            next['__none__'] = true;
+            collapsedTerms = next;
             setAllGradeBodies(false);
         });
         tools.appendChild(sInp); tools.appendChild(bExp); tools.appendChild(bCol);

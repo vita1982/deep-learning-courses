@@ -21,7 +21,10 @@ module.exports = async function handler(req, res) {
             const studentId = String(body.student_id || '').trim();
             const name = String(body.name || '').trim();
             const password = String(body.password || '');
-            const term = String(body.term || '').trim().slice(0, 32) || null;
+            const term = String(body.term || '').trim() || null;
+            if (term && term.length > 32) {
+                return json(res, 400, { error: '年级名称不超过 32 字' });
+            }
             if (term === '__all__' || term === '__none__') {
                 return json(res, 400, { error: '学期名称不能为保留字 __all__ 或 __none__' });
             }
@@ -75,7 +78,11 @@ module.exports = async function handler(req, res) {
             const password = hasPwd ? body.password : '';
             const hasDisabled = typeof body.disabled === 'boolean';
             const hasTerm = typeof body.term === 'string';
-            const newTerm = hasTerm ? (body.term.trim().slice(0, 32) || null) : null;
+            const rawTerm = hasTerm ? body.term.trim() : '';
+            if (hasTerm && rawTerm.length > 32) {
+                return json(res, 400, { error: '年级名称不超过 32 字' });
+            }
+            const newTerm = hasTerm ? (rawTerm || null) : null;
             if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
                 return json(res, 400, { error: '学号格式不正确或为教师账号' });
             }
