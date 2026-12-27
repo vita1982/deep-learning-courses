@@ -74,4 +74,15 @@ course-site/
 
 ---
 
+---
+
+## 🌐 在线地址
+
+- 主站（Vercel + 自定义域名）：https://www.cucdl.com
+- 备用镜像（GitHub Pages）：https://vita1982.github.io/deep-learning-courses/
+
+推送到 main 分支后，Vercel 会自动构建部署（约 1~2 分钟生效）。
+
+---
+
 *深度学习课程站 · 共 6 讲已全部上线*
