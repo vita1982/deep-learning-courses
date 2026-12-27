@@ -71,6 +71,7 @@
         #imp-preview table { font-size: 12px; }
         #imp-preview .bad { color: #DC2626; }
         #imp-preview .ok2 { color: #16A34A; }
+        #imp-preview input.pv-term { width: 128px; padding: 3px 6px; border: 1px solid #CBD5E1; border-radius: 5px; font-size: 12px; }
         .tip { font-size: 12px; color: #94A3B8; margin: 4px 0 8px; }
         .badge-off { color: #B91C1C; background: #FEE2E2; padding: 1px 8px; border-radius: 4px; font-size: 12px; margin-left: 6px; font-weight: 600; }
         .term-tag { color: #1D4ED8; background: #EFF6FF; padding: 1px 8px; border-radius: 4px; font-size: 12px; }
@@ -103,14 +104,18 @@
                 <input type="text" id="add-sid" placeholder="学号（登录账号）">
                 <input type="text" id="add-name" placeholder="姓名">
                 <input type="text" id="add-pwd" placeholder="初始密码（6~64 位）">
-                <input type="text" id="add-term" list="term-datalist" placeholder="所属学期/年级（如 2026-2027-1，选填）">
+                <label for="add-term" style="display:block;font-size:12.5px;color:#475569;margin:2px 0 4px;">所属年级 / 学期（手工设定，选填）：</label>
+                <input type="text" id="add-term" list="term-datalist" placeholder="如 2026级 或 2026-2027-1">
                 <button class="act" id="add-btn" type="button">添加学生</button>
                 <span class="msg-line" id="add-msg"></span>
             </div>
             <div class="box">
                 <h3>② 点名册批量导入（开课前预置名册）</h3>
-                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」表头，可含「学期」列。若下方指定了学期（或表格含学期列），已存在名册的学号也会同步更新其学期分组；学生注册后自动继承名册学期。</p>
-                <input type="text" id="imp-term" list="term-datalist" placeholder="本批次学期（如 2026-2027-1，选填；Excel 含「学期」列时优先按列）">
+                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」表头（也可含「年级 / 学期」列）。在下方手工填入年级后会自动填入本批次所有行（优先于表格年级列），也可在预览表中逐行修改；学生注册后自动继承该年级分组。</p>
+                <div style="background:#F0F7FF;border:1px solid #BFDBFE;border-radius:8px;padding:9px 11px;margin-bottom:8px;">
+                    <label for="imp-term" style="display:block;font-size:13px;font-weight:700;color:#1E40AF;margin-bottom:5px;">年级 / 学期手工设定（本批次统一指定）：</label>
+                    <input type="text" id="imp-term" list="term-datalist" placeholder="手工输入年级，如 2026级 或 2026-2027-1（留空则用表格年级列）" style="margin-bottom:0;background:#fff;">
+                </div>
                 <input type="file" id="imp-file" accept=".xlsx,.xls,.csv">
                 <div id="imp-preview"></div>
                 <button class="act" id="imp-btn" type="button" disabled>开始导入</button>
@@ -120,7 +125,7 @@
         <div class="term-bar">
             <h3>③ 学期 / 年级分组管理与批量失效</h3>
             <div class="term-controls">
-                <label for="term-select" style="font-size:13px;color:#475569;">按学期查看：</label>
+                <label for="term-select" style="font-size:13px;color:#475569;">按学期/年级查看：</label>
                 <select id="term-select"><option value="__all__">全部学期</option></select>
                 <span id="term-stats" class="tip" style="margin:0;"></span>
             </div>
@@ -579,17 +584,25 @@
         document.getElementById('imp-btn').disabled = true;
         if (!impRows.length) return;
         var okCnt = impRows.filter(function (r) { return r.ok; }).length;
-        var batchTerm = document.getElementById('imp-term').value.trim();
         var t = document.createElement('table');
         var hr = t.insertRow();
-        ['学号', '姓名', '学期', '状态'].forEach(function (h) {
+        ['学号', '姓名', '年级（可手工修改）', '状态'].forEach(function (h) {
             var th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
         });
-        impRows.forEach(function (r) {
+        impRows.forEach(function (r, idx) {
             var tr = t.insertRow();
-            [r.student_id || '—', r.name || '—', r.term || batchTerm || '未分组'].forEach(function (v) {
+            [r.student_id || '—', r.name || '—'].forEach(function (v) {
                 var td = tr.insertCell(); td.textContent = v;
             });
+            var tdTerm = tr.insertCell();
+            var ti = document.createElement('input');
+            ti.type = 'text'; ti.className = 'pv-term'; ti.setAttribute('list', 'term-datalist');
+            ti.placeholder = '未分组'; ti.value = r.term || '';
+            ti.addEventListener('input', function () {
+                impRows[idx].term = this.value;
+                impRows[idx].edited = true;
+            });
+            tdTerm.appendChild(ti);
             var td = tr.insertCell();
             td.textContent = r.ok ? '✓ 待导入' : '✗ ' + r.reason;
             td.className = r.ok ? 'ok2' : 'bad';
@@ -597,7 +610,7 @@
         box.appendChild(t);
         var info = document.createElement('p');
         info.className = 'tip';
-        info.textContent = '共 ' + impRows.length + ' 行：可导入 ' + okCnt + ' 行，跳过 ' + (impRows.length - okCnt) + ' 行';
+        info.textContent = '共 ' + impRows.length + ' 行：可导入 ' + okCnt + ' 行，跳过 ' + (impRows.length - okCnt) + ' 行（「未分组」表示未指定年级）';
         box.appendChild(info);
         document.getElementById('imp-btn').disabled = okCnt === 0;
     }
@@ -641,8 +654,9 @@
                     else if (!SID_RE.test(sid)) { ok = false; reason = '学号格式非法'; }
                     else if (sid.toLowerCase() === 'admin') { ok = false; reason = '保留账号'; }
                     else if (!name) { ok = false; reason = '缺姓名'; }
-                    var term = ciTerm >= 0 ? String(rows[r][ciTerm]).trim() : '';
-                    impRows.push({ student_id: sid, name: name, term: term, ok: ok, reason: reason });
+                    var fileTerm = ciTerm >= 0 ? String(rows[r][ciTerm]).trim() : '';
+                    var manualTerm = document.getElementById('imp-term').value.trim();
+                    impRows.push({ student_id: sid, name: name, fileTerm: fileTerm, term: manualTerm || fileTerm, ok: ok, reason: reason });
                 }
                 renderPreview();
                 setMsg(msg, '', true);
@@ -653,21 +667,36 @@
         reader.readAsArrayBuffer(f);
     });
 
-    document.getElementById('imp-term').addEventListener('input', renderPreview);
+    document.getElementById('imp-term').addEventListener('input', function () {
+        var v = this.value;
+        var vTrim = v.trim();
+        impRows.forEach(function (r) {
+            /* 手工框非空时统一覆盖本批次；手工框清空时恢复表格自带的年级列值 */
+            r.term = vTrim !== '' ? v : (r.fileTerm || '');
+        });
+        renderPreview();
+    });
 
     document.getElementById('imp-btn').addEventListener('click', function () {
         var msg = document.getElementById('imp-msg');
-        var batchTerm = document.getElementById('imp-term').value.trim();
         var valid = impRows.filter(function (r) { return r.ok; })
-            .map(function (r) { return { student_id: r.student_id, name: r.name, term: r.term || '' }; });
+            .map(function (r) { return { student_id: r.student_id, name: r.name, term: (r.term || '').trim() }; });
         if (!valid.length) return;
-        if (!confirm('将把 ' + valid.length + ' 名学生导入课程名册' + (batchTerm ? '（批次学期：' + batchTerm + '）' : '') + '。\n名册中已存在的学号会保留原姓名，但若指定了学期会同步更新其学期。确认导入？')) return;
+        for (var k = 0; k < valid.length; k++) {
+            var tv = valid[k].term;
+            if (tv.length > 32) { setMsg(msg, '存在超过 32 字的年级名称，请修改后再导入', false); return; }
+            if (tv === '__all__' || tv === '__none__') { setMsg(msg, '年级名称不能为保留字 __all__ 或 __none__', false); return; }
+        }
+        var dist = {};
+        valid.forEach(function (v) { var key = v.term || '未分组'; dist[key] = (dist[key] || 0) + 1; });
+        var distText = Object.keys(dist).map(function (k) { return k + '：' + dist[k] + ' 人'; }).join('，');
+        if (!confirm('将把 ' + valid.length + ' 名学生导入课程名册。\n年级分布：' + distText + '\n\n名册中已存在的学号保留原姓名，并同步上述年级；学生注册后自动继承该年级。确认导入？')) return;
         this.disabled = true;
         var btn = this;
         fetch('/api/admin/import', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ students: valid, term: batchTerm })
+            body: JSON.stringify({ students: valid })
         }).then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, d: d }; });
         }).then(function (res) {
