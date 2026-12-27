@@ -628,12 +628,19 @@
         var reader = new FileReader();
         reader.onload = function (e) {
             try {
-                var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                var buf = e.target.result;
+                var wb;
+                if (/\.csv$/i.test(f.name)) {
+                    var txt = new TextDecoder('utf-8').decode(buf).replace(/^﻿/, '');
+                    wb = XLSX.read(txt, { type: 'string' });
+                } else {
+                    wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+                }
                 var ws = wb.Sheets[wb.SheetNames[0]];
                 var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
                 var hi = -1, ciSid = -1, ciName = -1, ciTerm = -1;
                 for (var i = 0; i < Math.min(rows.length, 8); i++) {
-                    var cells = rows[i].map(function (c) { return String(c).trim().toLowerCase(); });
+                    var cells = rows[i].map(function (c) { return String(c).replace(/^﻿/, '').trim().toLowerCase(); });
                     var js = cells.findIndex(function (c) { return c === '学号' || c === 'student_id' || c === 'studentid' || c === 'sid'; });
                     var jn = cells.findIndex(function (c) { return c === '姓名' || c === 'name'; });
                     if (js >= 0 && jn >= 0) {
