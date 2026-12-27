@@ -8,6 +8,8 @@
 (function () {
     /* 深色模式：渲染前应用，避免闪烁 */
     try { if (localStorage.getItem('dl_theme') === 'dark') document.documentElement.classList.add('dl-dark'); } catch (e) {}
+    /* 主站由账号系统接管，跳过旧口令门 */
+    if (/(^|\.)cucdl\.com$/.test(location.hostname) || /\.vercel\.app$/.test(location.hostname)) return;
     /* 课程口令门（简单保护） */
     try { if (localStorage.getItem('dl_gate_v1') === '1') return; } catch (e) {}
     document.documentElement.classList.add('dl-gating');
@@ -83,6 +85,7 @@ var _hmt = _hmt || [];
 
     <title>深度学习课程站</title>
     <link rel="stylesheet" href="css/style.css">
+    <script src="assets/auth.js" defer></script>
 </head>
 <body>
 

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <title>登录 · 深度学习课程站</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(160deg, #EFF6FF 0%, #F8FAFC 60%, #FFFFFF 100%);
+            font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; padding: 20px;
+        }
+        .card {
+            width: 100%; max-width: 400px; background: #fff; border: 1px solid #E2E8F0;
+            border-radius: 16px; box-shadow: 0 12px 40px rgba(15,23,42,.08); padding: 32px 28px;
+        }
+        .logo { text-align: center; font-size: 36px; }
+        h1 { margin: 10px 0 4px; font-size: 20px; color: #1E293B; text-align: center; }
+        .sub { margin: 0 0 20px; font-size: 13px; color: #64748B; text-align: center; }
+        .tabs { display: flex; border-bottom: 2px solid #E2E8F0; margin-bottom: 20px; }
+        .tabs button {
+            flex: 1; padding: 10px; border: none; background: none; font-size: 15px; color: #64748B;
+            cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -2px;
+        }
+        .tabs button.active { color: #2563EB; border-bottom-color: #2563EB; font-weight: 600; }
+        label { display: block; margin: 12px 0 4px; font-size: 13px; color: #475569; }
+        input {
+            width: 100%; padding: 10px 12px; font-size: 15px; border: 1px solid #CBD5E1;
+            border-radius: 8px; outline: none;
+        }
+        input:focus { border-color: #2563EB; box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+        .hint { margin: 4px 0 0; font-size: 12px; color: #94A3B8; }
+        .submit {
+            margin-top: 20px; width: 100%; padding: 11px; background: #2563EB; color: #fff;
+            border: none; border-radius: 8px; font-size: 15px; cursor: pointer;
+        }
+        .submit:disabled { background: #94A3B8; cursor: default; }
+        .err { display: none; margin: 12px 0 0; font-size: 13px; color: #DC2626; }
+        .back { display: block; margin-top: 18px; text-align: center; font-size: 13px; color: #64748B; text-decoration: none; }
+        .back:hover { color: #2563EB; }
+    </style>
+</head>
+<body>
+<div class="card">
+    <div class="logo">🎓</div>
+    <h1>深度学习课程站</h1>
+    <p class="sub">中国传媒大学 · 请使用学号登录</p>
+
+    <div class="tabs">
+        <button id="tab-login" class="active" type="button">登录</button>
+        <button id="tab-register" type="button">注册</button>
+    </div>
+
+    <form id="form-login" autocomplete="off">
+        <label for="li-sid">学号</label>
+        <input id="li-sid" type="text" placeholder="请输入学号" required>
+        <label for="li-pwd">密码</label>
+        <input id="li-pwd" type="password" placeholder="请输入密码" required>
+        <button class="submit" type="submit">登 录</button>
+    </form>
+
+    <form id="form-register" style="display:none;" autocomplete="off">
+        <label for="rg-key">班级口令</label>
+        <input id="rg-key" type="password" placeholder="课程群内公布" required>
+        <label for="rg-sid">学号</label>
+        <input id="rg-sid" type="text" placeholder="将作为登录账号" required>
+        <label for="rg-name">姓名</label>
+        <input id="rg-name" type="text" placeholder="真实姓名，用于学习统计" required>
+        <label for="rg-pwd">设置密码</label>
+        <input id="rg-pwd" type="password" placeholder="6~64 位" required>
+        <label for="rg-pwd2">确认密码</label>
+        <input id="rg-pwd2" type="password" placeholder="再次输入密码" required>
+        <p class="hint">注册成功后将自动登录；学习进度与留言会关联到本人账号。</p>
+        <button class="submit" type="submit">注 册</button>
+    </form>
+
+    <p class="err" id="err"></p>
+    <a class="back" href="index.html">← 返回课程首页</a>
+</div>
+
+<script>
+(function () {
+    var err = document.getElementById('err');
+    function showErr(msg) { err.textContent = msg; err.style.display = msg ? 'block' : 'none'; }
+
+    /* 已登录则直接跳转 */
+    var next = new URLSearchParams(location.search).get('next') || '';
+    if (!/^\/(?!\/)/.test(next)) next = '/index.html';
+    fetch('/api/me', { credentials: 'same-origin' }).then(function (r) {
+        if (r.ok) location.replace(next);
+    }).catch(function () {});
+
+    var tabL = document.getElementById('tab-login');
+    var tabR = document.getElementById('tab-register');
+    var formL = document.getElementById('form-login');
+    var formR = document.getElementById('form-register');
+    function switchTab(login) {
+        tabL.classList.toggle('active', login);
+        tabR.classList.toggle('active', !login);
+        formL.style.display = login ? '' : 'none';
+        formR.style.display = login ? 'none' : '';
+        showErr('');
+    }
+    tabL.addEventListener('click', function () { switchTab(true); });
+    tabR.addEventListener('click', function () { switchTab(false); });
+
+    function post(url, body, btn) {
+        btn.disabled = true;
+        showErr('');
+        fetch(url, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }).then(function (r) {
+            return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+        }).then(function (res) {
+            btn.disabled = false;
+            if (!res.ok) { showErr((res.d && res.d.error) || '操作失败，请重试'); return; }
+            location.replace(next);
+        }).catch(function () {
+            btn.disabled = false;
+            showErr('网络异常，请重试');
+        });
+    }
+
+    formL.addEventListener('submit', function (e) {
+        e.preventDefault();
+        post('/api/login', {
+            student_id: document.getElementById('li-sid').value.trim(),
+            password: document.getElementById('li-pwd').value
+        }, formL.querySelector('.submit'));
+    });
+
+    formR.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var pwd = document.getElementById('rg-pwd').value;
+        if (pwd !== document.getElementById('rg-pwd2').value) {
+            showErr('两次输入的密码不一致'); return;
+        }
+        post('/api/register', {
+            class_key: document.getElementById('rg-key').value,
+            student_id: document.getElementById('rg-sid').value.trim(),
+            name: document.getElementById('rg-name').value.trim(),
+            password: pwd
+        }, formR.querySelector('.submit'));
+    });
+})();
+</script>
+</body>
+</html>

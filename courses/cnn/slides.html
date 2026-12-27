@@ -8,6 +8,8 @@
 (function () {
     /* 深色模式：渲染前应用，避免闪烁 */
     try { var _t = localStorage.getItem('dl_theme'); if (_t === 'dark') document.documentElement.classList.add('dl-dark'); else if (_t === 'sepia') document.documentElement.classList.add('dl-sepia'); } catch (e) {}
+    /* 主站由账号系统接管，跳过旧口令门 */
+    if (/(^|\.)cucdl\.com$/.test(location.hostname) || /\.vercel\.app$/.test(location.hostname)) return;
     /* 课程口令门（简单保护） */
     try { if (localStorage.getItem('dl_gate_v1') === '1') return; } catch (e) {}
     document.documentElement.classList.add('dl-gating');
@@ -201,6 +203,7 @@
 .slide-body.merge-h .fig-col figure { margin: 0; text-align: center; }
 .slide-body.merge-h .fig-col figure img { max-height: 185px !important; }
 </style>
+    <script src="../../assets/auth.js" defer></script>
 </head>
 <body>
 <div class="reveal">

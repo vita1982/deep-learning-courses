@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="favicon.png">
+    <title>教师看板 · 深度学习课程站</title>
+    <script src="assets/auth.js" defer></script>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: #F8FAFC;
+            font-family: "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif; color: #1E293B;
+        }
+        .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 60px; }
+        .head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+        h1 { font-size: 22px; margin: 0; }
+        .head a { font-size: 13px; color: #2563EB; text-decoration: none; }
+        .cards { display: flex; gap: 14px; flex-wrap: wrap; margin: 20px 0; }
+        .card {
+            flex: 1; min-width: 150px; background: #fff; border: 1px solid #E2E8F0;
+            border-radius: 12px; padding: 16px 18px;
+        }
+        .card .num { font-size: 26px; font-weight: 700; color: #2563EB; }
+        .card .lbl { font-size: 13px; color: #64748B; margin-top: 2px; }
+        h2 { font-size: 17px; margin: 28px 0 12px; }
+        .tbl-wrap { overflow-x: auto; background: #fff; border: 1px solid #E2E8F0; border-radius: 12px; }
+        table { border-collapse: collapse; width: 100%; font-size: 13px; }
+        th, td { padding: 9px 12px; border-bottom: 1px solid #F1F5F9; text-align: left; white-space: nowrap; }
+        th { background: #F8FAFC; color: #475569; font-weight: 600; position: sticky; top: 0; }
+        td .done { color: #16A34A; font-weight: 600; }
+        td .none { color: #CBD5E1; }
+        .citem {
+            background: #fff; border: 1px solid #E2E8F0; border-radius: 10px;
+            padding: 12px 16px; margin-bottom: 10px;
+        }
+        .cmeta { font-size: 12px; color: #94A3B8; margin-bottom: 4px; }
+        .cmeta b { color: #2563EB; }
+        .cmeta .ch { color: #B45309; margin-left: 6px; }
+        .ctext { font-size: 14px; color: #334155; line-height: 1.7; white-space: pre-wrap; word-break: break-word; }
+        .del {
+            float: right; border: 1px solid #FCA5A5; color: #DC2626; background: #fff;
+            border-radius: 6px; font-size: 12px; padding: 3px 10px; cursor: pointer;
+        }
+        .del:hover { background: #FEF2F2; }
+        .msg { margin: 30px 0; text-align: center; color: #64748B; font-size: 15px; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="head">
+        <h1>📊 教师看板</h1>
+        <a href="index.html">← 返回课程首页</a>
+    </div>
+    <div id="app"><p class="msg">数据加载中…</p></div>
+</div>
+
+<script>
+(function () {
+    var CHAPTERS = [
+        ['intro', '第01讲'], ['dl-basics', '第02讲'], ['dnn', '第03讲'],
+        ['cnn', '第04讲'], ['rnn', '第05讲'], ['attention', '第06讲']
+    ];
+    var app = document.getElementById('app');
+
+    function fmtDate(iso) {
+        try {
+            var d = new Date(iso);
+            var p = function (n) { return (n < 10 ? '0' : '') + n; };
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+                + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+        } catch (e) { return ''; }
+    }
+
+    fetch('/api/admin/stats', { credentials: 'same-origin' })
+        .then(function (r) {
+            if (r.status === 403) { app.innerHTML = '<p class="msg">⚠️ 仅教师账号可访问本页面</p>'; return null; }
+            if (!r.ok) throw new Error('load failed');
+            return r.json();
+        })
+        .then(function (data) {
+            if (!data) return;
+            render(data);
+        })
+        .catch(function () {
+            app.innerHTML = '<p class="msg">数据加载失败，请刷新重试</p>';
+        });
+
+    function render(data) {
+        app.innerHTML = '';
+        var students = data.users.filter(function (u) { return u.role !== 'admin'; });
+
+        /* 汇总卡片 */
+        var totalSec = 0, doneCnt = 0;
+        data.progress.forEach(function (p) {
+            totalSec += p.seconds || 0;
+            if (p.completed) doneCnt++;
+        });
+        var cards = document.createElement('div');
+        cards.className = 'cards';
+        [['注册学生', students.length], ['累计学习时长', Math.round(totalSec / 60) + ' 分钟'],
+         ['章节完成人次', doneCnt], ['留言总数', data.comments.length]].forEach(function (c) {
+            var el = document.createElement('div');
+            el.className = 'card';
+            var num = document.createElement('div'); num.className = 'num'; num.textContent = c[1];
+            var lbl = document.createElement('div'); lbl.className = 'lbl'; lbl.textContent = c[0];
+            el.appendChild(num); el.appendChild(lbl);
+            cards.appendChild(el);
+        });
+        app.appendChild(cards);
+
+        /* 进度明细表 */
+        var h2 = document.createElement('h2');
+        h2.textContent = '📖 各章学习进度（分钟 / 已读✓）';
+        app.appendChild(h2);
+        var progByUser = {};
+        data.progress.forEach(function (p) {
+            (progByUser[p.user_id] = progByUser[p.user_id] || {})[p.chapter] = p;
+        });
+        var tw = document.createElement('div');
+        tw.className = 'tbl-wrap';
+        var table = document.createElement('table');
+        var thead = document.createElement('thead');
+        var htr = document.createElement('tr');
+        ['学号', '姓名', '注册时间'].concat(CHAPTERS.map(function (c) { return c[1]; })).forEach(function (t) {
+            var th = document.createElement('th'); th.textContent = t; htr.appendChild(th);
+        });
+        thead.appendChild(htr);
+        table.appendChild(thead);
+        var tbody = document.createElement('tbody');
+        students.forEach(function (u) {
+            var tr = document.createElement('tr');
+            [u.student_id, u.name, fmtDate(u.created_at)].forEach(function (v) {
+                var td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
+            });
+            var up = progByUser[u.id] || {};
+            CHAPTERS.forEach(function (c) {
+                var td = document.createElement('td');
+                var p = up[c[0]];
+                if (p && (p.seconds > 0 || p.completed)) {
+                    var span = document.createElement('span');
+                    span.textContent = Math.floor((p.seconds || 0) / 60) + '分 ';
+                    td.appendChild(span);
+                    if (p.completed) {
+                        var d = document.createElement('span');
+                        d.className = 'done'; d.textContent = '✓';
+                        td.appendChild(d);
+                    }
+                } else {
+                    var n = document.createElement('span');
+                    n.className = 'none'; n.textContent = '—';
+                    td.appendChild(n);
+                }
+                tr.appendChild(td);
+            });
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+        tw.appendChild(table);
+        app.appendChild(tw);
+
+        /* 留言管理 */
+        var h3 = document.createElement('h2');
+        h3.textContent = '💬 留言管理';
+        app.appendChild(h3);
+        if (!data.comments.length) {
+            var empty = document.createElement('p');
+            empty.className = 'msg';
+            empty.textContent = '暂无留言';
+            app.appendChild(empty);
+            return;
+        }
+        var chNames = {};
+        CHAPTERS.forEach(function (c) { chNames[c[0]] = c[1]; });
+        data.comments.forEach(function (c) {
+            var item = document.createElement('div');
+            item.className = 'citem';
+            var del = document.createElement('button');
+            del.className = 'del';
+            del.textContent = '删除';
+            del.addEventListener('click', function () {
+                if (!confirm('确定删除这条留言吗？')) return;
+                fetch('/api/comments', {
+                    method: 'DELETE', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: c.id })
+                }).then(function (r) {
+                    if (r.ok) item.remove();
+                    else alert('删除失败');
+                }).catch(function () { alert('网络异常'); });
+            });
+            var meta = document.createElement('div');
+            meta.className = 'cmeta';
+            var b = document.createElement('b');
+            b.textContent = c.author;
+            meta.appendChild(b);
+            var ch = document.createElement('span');
+            ch.className = 'ch';
+            ch.textContent = '[' + (chNames[c.chapter] || c.chapter) + ']';
+            meta.appendChild(ch);
+            meta.appendChild(document.createTextNode(' ' + fmtDate(c.created_at)));
+            var text = document.createElement('div');
+            text.className = 'ctext';
+            text.textContent = c.content;
+            item.appendChild(del);
+            item.appendChild(meta);
+            item.appendChild(text);
+            app.appendChild(item);
+        });
+    }
+})();
+</script>
+</body>
+</html>

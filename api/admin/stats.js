@@ -1,0 +1,31 @@
+/* 教师看板数据：学生列表 + 全部进度 + 近期留言（仅教师） */
+const { sql, getSessionUser, json } = require('../_db');
+
+module.exports = async function handler(req, res) {
+    if (req.method !== 'GET') return json(res, 405, { error: '仅支持 GET' });
+    try {
+        const user = await getSessionUser(req);
+        if (!user) return json(res, 401, { error: '未登录' });
+        if (user.role !== 'admin') return json(res, 403, { error: '仅教师账号可访问' });
+
+        const users = await sql`
+            SELECT id, student_id, name, role, created_at
+            FROM users ORDER BY created_at ASC`;
+        const progress = await sql`
+            SELECT user_id, chapter, seconds, completed, updated_at
+            FROM progress`;
+        const comments = await sql`
+            SELECT c.id, c.chapter, c.content, c.created_at, u.name AS author
+            FROM comments c JOIN users u ON u.id = c.user_id
+            ORDER BY c.created_at DESC
+            LIMIT 200`;
+
+        return json(res, 200, {
+            users: users.rows,
+            progress: progress.rows,
+            comments: comments.rows
+        });
+    } catch (e) {
+        return json(res, 500, { error: '服务器错误，请稍后重试' });
+    }
+};

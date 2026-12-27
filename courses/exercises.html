@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="../favicon.png">
+<script>
+(function () {
+    /* 深色模式：渲染前应用，避免闪烁 */
+    try { var _t = localStorage.getItem('dl_theme'); if (_t === 'dark') document.documentElement.classList.add('dl-dark'); else if (_t === 'sepia') document.documentElement.classList.add('dl-sepia'); } catch (e) {}
+    /* 主站由账号系统接管，跳过旧口令门 */
+    if (/(^|\.)cucdl\.com$/.test(location.hostname) || /\.vercel\.app$/.test(location.hostname)) return;
+    /* 课程口令门（简单保护） */
+    try { if (localStorage.getItem('dl_gate_v1') === '1') return; } catch (e) {}
+    document.documentElement.classList.add('dl-gating');
+    document.addEventListener('DOMContentLoaded', function () {
+        var g = document.createElement('div');
+        g.id = 'dl-gate';
+        g.innerHTML = '<div class="dl-gate-card">'
+            + '<div style="font-size:34px;">🔒</div>'
+            + '<h2 style="margin:10px 0 6px;font-size:20px;color:#1E293B;">深度学习课程站</h2>'
+            + '<p style="margin:0 0 16px;font-size:14px;color:#64748B;">请输入课程口令（课程群内公布）</p>'
+            + '<input id="dl-gate-input" type="password" placeholder="请输入口令" style="width:100%;box-sizing:border-box;padding:10px 12px;font-size:15px;border:1px solid #CBD5E1;border-radius:8px;">'
+            + '<button id="dl-gate-btn" style="margin-top:12px;width:100%;padding:10px;background:#2563EB;color:#fff;border:none;border-radius:8px;font-size:15px;cursor:pointer;">进入课程</button>'
+            + '<p id="dl-gate-err" style="display:none;margin:10px 0 0;font-size:13px;color:#DC2626;">口令不正确，请重试</p>'
+            + '</div>';
+        document.body.appendChild(g);
+        var input = g.querySelector('#dl-gate-input');
+        input.focus();
+        function unlock(ok) {
+            if (!ok) { g.querySelector('#dl-gate-err').style.display = 'block'; input.select(); return; }
+            try { localStorage.setItem('dl_gate_v1', '1'); } catch (e) {}
+            document.documentElement.classList.remove('dl-gating');
+            g.remove();
+        }
+        function tryUnlock() {
+            if (!window.crypto || !crypto.subtle) {
+                var err = g.querySelector('#dl-gate-err');
+                err.textContent = '当前浏览器不支持安全校验，请换用 Chrome / Edge 访问';
+                err.style.display = 'block';
+                return;
+            }
+            crypto.subtle.digest('SHA-256', new TextEncoder().encode(input.value)).then(function (buf) {
+                var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+                unlock(hex === '73634a650a686aed3b525c5cf4c80cbd01f2ea795763bd37541f17eb707c144b');
+            }).catch(function () {
+                var err2 = g.querySelector('#dl-gate-err');
+                err2.textContent = '校验出错，请刷新页面重试';
+                err2.style.display = 'block';
+            });
+        }
+        g.querySelector('#dl-gate-btn').addEventListener('click', tryUnlock);
+        input.addEventListener('keydown', function (e) { if (e.key === 'Enter') tryUnlock(); });
+    });
+})();
+</script>
+    <title>第02讲 随堂练习（第1~4章）· 题目与详细解答</title>
+    <link rel="stylesheet" href="../assets/katex/katex.min.css">
+    <link rel="stylesheet" href="../assets/course.css">
+    <script src="../assets/course.js" defer></script>
+    <script src="../assets/auth.js" defer></script>
+</head>
+<body>
+
+<nav class="topbar">
+    <div class="topbar-inner">
+        <a href="./index.html">← 返回互动讲义</a>
+        <a href="../index.html" style="margin-left:14px;">课程首页</a>
+        <span class="spacer"></span>
+        <span class="pill">随堂练习 · 含详解</span>
+    </div>
+</nav>
+
+<div class="page">
+
+<header class="hero">
+    <div class="kicker">深度学习 · 第02讲 · 随堂练习</div>
+    <h1>第 1~4 章 课堂练习题与详细解答</h1>
+    <p class="sub">线性代数基础 · 矩阵及其运算 · GPU 与向量化 · 数据表示与张量</p>
+    <p class="meta">共 13 题（计算/应用型） · 建议用时约 26 分钟 · 点击题目展开详细解答</p>
+    <p style="margin-top:10px;"><button id="ex-toggle-all" style="padding:8px 18px;background:#2563EB;color:#fff;border:none;border-radius:8px;font-size:14px;cursor:pointer;">全部展开 / 收起</button></p>
+</header>
+
+<!-- ==================== 第 1 章 ==================== -->
+<section class="chapter" id="ch1">
+    <div class="chapter-head">
+        <span class="chapter-num">1</span>
+        <h2>线性代数基础（约 7 分钟）</h2>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 1.1（口答，1′）　向量 \(\mathbf{x} = [3, 4]\)，它的 \(L_1\) 范数、\(L_2\) 范数、\(L_\infty\) 范数各是多少？</div>
+        <div class="a">
+            <p><strong>L₁ 范数</strong>（绝对值相加）：\[\|\mathbf{x}\|_1 = |3| + |4| = 7\]</p>
+            <p><strong>L₂ 范数</strong>（平方和开根号）：\[\|\mathbf{x}\|_2 = \sqrt{3^2 + 4^2} = \sqrt{9 + 16} = \sqrt{25} = 5\]</p>
+            <p><strong>L∞ 范数</strong>（取最大分量的绝对值）：\[\|\mathbf{x}\|_\infty = \max(|3|,\ |4|) = 4\]</p>
+            <p><strong>讲评</strong>：三种范数对应三种"长度"直觉——L₁ 是沿街区走的总步数，L₂ 是直线距离，L∞ 只关心最远的一段。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 1.2（笔算，2′）　已知 \(\mathbf{a} = [1, 2, 2]\)，\(\mathbf{b} = [2, -1, 2]\)。计算 \(\langle \mathbf{a}, \mathbf{b} \rangle\)，判断两向量是否正交；并求 \(\mathbf{a}\) 的单位向量。</div>
+        <div class="a">
+            <p><strong>第 1 步：点积</strong>（对应分量相乘再相加）：\[\langle \mathbf{a}, \mathbf{b} \rangle = 1\times2 + 2\times(-1) + 2\times2 = 2 - 2 + 4 = 4\]</p>
+            <p><strong>第 2 步：正交判断。</strong>正交的充要条件是点积为 0；此处 \(\langle \mathbf{a}, \mathbf{b} \rangle = 4 \neq 0\)，故<strong>不正交</strong>。</p>
+            <p><strong>第 3 步：\(\mathbf{a}\) 的长度</strong>：\[\|\mathbf{a}\| = \sqrt{1^2 + 2^2 + 2^2} = \sqrt{9} = 3\]</p>
+            <p><strong>第 4 步：单位向量</strong>（各分量除以长度）：\[\frac{\mathbf{a}}{\|\mathbf{a}\|} = \left[\frac{1}{3},\ \frac{2}{3},\ \frac{2}{3}\right]\]验证：\(\sqrt{(1/3)^2 + (2/3)^2 + (2/3)^2} = \sqrt{1/9 + 4/9 + 4/9} = 1\) ✓</p>
+            <p><strong>讲评</strong>：点积 ≠ 0 就不正交，别被"看起来像"误导；任何向量除以自己的长度即得方向不变的单位向量。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 1.3（笔算，2′）　\(\mathbf{a} = [1, 0]\)，\(\mathbf{b} = [1, 1]\)。计算余弦相似度 \(\cos\theta = \dfrac{\langle \mathbf{a}, \mathbf{b} \rangle}{\|\mathbf{a}\|\,\|\mathbf{b}\|}\)，并求夹角。</div>
+        <div class="a">
+            <p><strong>第 1 步：点积</strong>：\(\langle \mathbf{a}, \mathbf{b} \rangle = 1\times1 + 0\times1 = 1\)</p>
+            <p><strong>第 2 步：两个长度</strong>：\(\|\mathbf{a}\| = \sqrt{1^2 + 0^2} = 1\)，\(\|\mathbf{b}\| = \sqrt{1^2 + 1^2} = \sqrt{2}\)</p>
+            <p><strong>第 3 步：代入公式</strong>：\[\cos\theta = \frac{1}{1 \times \sqrt{2}} = \frac{1}{\sqrt{2}} \approx 0.707\]</p>
+            <p><strong>第 4 步：求夹角</strong>：\(\theta = \arccos(1/\sqrt{2}) = 45^\circ\)</p>
+            <p><strong>讲评</strong>：余弦相似度只看方向、不看长度——搜索推荐、注意力机制（第 6 讲）的相似度打分都用它。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 1.4（思考，2′）　词向量 king − man + woman ≈ queen 利用了向量运算的什么性质？</div>
+        <div class="a">
+            <p><strong>解答</strong>：词义被编码成了向量的<strong>方向</strong>——"男性→女性"这一语义变化对应一个基本固定的方向差（king − man ≈ queen − woman）。判断词义相近就是判断向量方向相近，用的是点积 / 余弦相似度；用余弦相似度而不用点积绝对值，是为了消除"高频词向量更长"的干扰。</p>
+            <p><strong>讲评</strong>：为第 6 讲注意力机制的 Q·K 打分埋下伏笔。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ==================== 第 2 章 ==================== -->
+<section class="chapter" id="ch2">
+    <div class="chapter-head">
+        <span class="chapter-num">2</span>
+        <h2>矩阵及其运算（约 10 分钟）</h2>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 2.1（笔算，3′）　\(\mathbf{A} = \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix}\)，\(\mathbf{B} = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}\)。计算 \(\mathbf{A}\mathbf{B}\) 和 \(\mathbf{B}\mathbf{A}\)，二者相等吗？</div>
+        <div class="a">
+            <p><strong>AB</strong>（A 的每行 × B 的每列，对应相乘再相加）：</p>
+            <ul style="line-height:1.9;margin:4px 0;">
+                <li>\((1,1)\)：\((1,2)\cdot(0,1) = 1\times0 + 2\times1 = 2\)</li>
+                <li>\((1,2)\)：\((1,2)\cdot(1,0) = 1\times1 + 2\times0 = 1\)</li>
+                <li>\((2,1)\)：\((3,4)\cdot(0,1) = 3\times0 + 4\times1 = 4\)</li>
+                <li>\((2,2)\)：\((3,4)\cdot(1,0) = 3\times1 + 4\times0 = 3\)</li>
+            </ul>
+            <p>\[\mathbf{A}\mathbf{B} = \begin{bmatrix} 2 & 1 \\ 4 & 3 \end{bmatrix}\]</p>
+            <p><strong>BA</strong>（B 的每行 × A 的每列）：</p>
+            <ul style="line-height:1.9;margin:4px 0;">
+                <li>\((1,1)\)：\((0,1)\cdot(1,3) = 0\times1 + 1\times3 = 3\)</li>
+                <li>\((1,2)\)：\((0,1)\cdot(2,4) = 0\times2 + 1\times4 = 4\)</li>
+                <li>\((2,1)\)：\((1,0)\cdot(1,3) = 1\times1 + 0\times3 = 1\)</li>
+                <li>\((2,2)\)：\((1,0)\cdot(2,4) = 1\times2 + 0\times4 = 2\)</li>
+            </ul>
+            <p>\[\mathbf{B}\mathbf{A} = \begin{bmatrix} 3 & 4 \\ 1 & 2 \end{bmatrix}\]</p>
+            <p><strong>结论</strong>：\(\mathbf{A}\mathbf{B} \neq \mathbf{B}\mathbf{A}\)——矩阵乘法<strong>不满足交换律</strong>，网络中权重矩阵的顺序不可随意调换。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 2.2（口答，2′）　\(\mathbf{A} \in \mathbb{R}^{5\times3}\)，\(\mathbf{B} \in \mathbb{R}^{3\times7}\)，\(\mathbf{C} \in \mathbb{R}^{7\times2}\)。连乘 \(\mathbf{A}\mathbf{B}\mathbf{C}\) 是否合法？结果形状？若改为 \(\mathbf{A}\mathbf{C}\mathbf{B}\) 呢？</div>
+        <div class="a">
+            <p><strong>记号</strong>：\(\mathbf{A} \in \mathbb{R}^{5\times3}\) 读作"A 是 5 行 3 列的实数矩阵"（∈ 表示"属于"，上角标为行×列）。</p>
+            <p><strong>ABC</strong>：先 A×B——A 的列数 3 = B 的行数 3 ✓，乘得 \(5\times7\)；再 (AB)×C——列数 7 = C 的行数 7 ✓，最终结果 \(\boxed{5\times2}\)，<strong>合法</strong>。</p>
+            <p><strong>ACB</strong>：先 A×C——A 的列数 3 ≠ C 的行数 7 ✗，内维不等，第一步就无法进行，<strong>不合法</strong>。</p>
+            <p><strong>讲评</strong>：口诀"内维相等才能乘，结果取外维"——乘积合法 ⟺ 相邻矩阵前者的列数等于后者的行数；结果取最左的行数、最右的列数。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 2.3（笔算，3′）　神经网络的一层为 \(\mathbf{y} = \mathbf{W}\mathbf{x} + \mathbf{b}\)，其中 \(\mathbf{W} = \begin{bmatrix} 1 & 0 & 2 \\ -1 & 3 & 1 \end{bmatrix}\)，\(\mathbf{x} = [2, 1, 0]\)，\(\mathbf{b} = [1, -1]\)。计算输出 \(\mathbf{y}\)。</div>
+        <div class="a">
+            <p><strong>第 1 步：W x</strong>（W 的每行与 x 做点积）：</p>
+            <ul style="line-height:1.9;margin:4px 0;">
+                <li>第 1 个输出：\(1\times2 + 0\times1 + 2\times0 = 2\)</li>
+                <li>第 2 个输出：\((-1)\times2 + 3\times1 + 1\times0 = -2 + 3 + 0 = 1\)</li>
+            </ul>
+            <p>\[\mathbf{W}\mathbf{x} = \begin{bmatrix} 2 \\ 1 \end{bmatrix}\]</p>
+            <p><strong>第 2 步：加偏置</strong>：\[\mathbf{y} = \mathbf{W}\mathbf{x} + \mathbf{b} = \begin{bmatrix} 2 \\ 1 \end{bmatrix} + \begin{bmatrix} 1 \\ -1 \end{bmatrix} = \begin{bmatrix} 3 \\ 0 \end{bmatrix}\]</p>
+            <p><strong>讲评</strong>：每个输出神经元 = 权重矩阵的一行与输入做点积、再加偏置——这就是"矩阵乘法是神经网络最核心运算"的最小实例。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 2.4（验证，2′）　用练习 2.1 算好的 \(\mathbf{A}\mathbf{B}\)，分别计算 \((\mathbf{A}\mathbf{B})^\top\) 和 \(\mathbf{B}^\top\mathbf{A}^\top\)，验证二者相等。</div>
+        <div class="a">
+            <p><strong>左边</strong>：由 2.1 知 \(\mathbf{A}\mathbf{B} = \begin{bmatrix} 2 & 1 \\ 4 & 3 \end{bmatrix}\)，转置（行变列）：\[(\mathbf{A}\mathbf{B})^\top = \begin{bmatrix} 2 & 4 \\ 1 & 3 \end{bmatrix}\]</p>
+            <p><strong>右边</strong>：先分别转置 \(\mathbf{B}^\top = \begin{bmatrix} 0 & 1 \\ 1 & 0 \end{bmatrix}\)、\(\mathbf{A}^\top = \begin{bmatrix} 1 & 3 \\ 2 & 4 \end{bmatrix}\)，再按行×列计算：</p>
+            <ul style="line-height:1.9;margin:4px 0;">
+                <li>\((1,1)\)：\(0\times1 + 1\times2 = 2\)　　\((1,2)\)：\(0\times3 + 1\times4 = 4\)</li>
+                <li>\((2,1)\)：\(1\times1 + 0\times2 = 1\)　　\((2,2)\)：\(1\times3 + 0\times4 = 3\)</li>
+            </ul>
+            <p>\[\mathbf{B}^\top\mathbf{A}^\top = \begin{bmatrix} 2 & 4 \\ 1 & 3 \end{bmatrix} = (\mathbf{A}\mathbf{B})^\top \checkmark\]</p>
+            <p><strong>讲评</strong>：转置会<strong>反转乘法顺序</strong>（是 BᵀAᵀ 而不是 AᵀBᵀ）——后续推导中 \((\mathbf{W}\mathbf{x})^\top = \mathbf{x}^\top\mathbf{W}^\top\) 处处用到，顺序写反维度就对不上。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ==================== 第 3 章 ==================== -->
+<section class="chapter" id="ch3">
+    <div class="chapter-head">
+        <span class="chapter-num">3</span>
+        <h2>GPU 与向量化计算（约 3 分钟）</h2>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 3.1（口答，1′）　为什么 GPU 特别适合矩阵乘法，而不擅长跑含大量 if 分支的代码？</div>
+        <div class="a">
+            <p><strong>解答</strong>：矩阵乘法中每个输出元素 \(c_{ij}\) 的计算<strong>互不依赖</strong>、且都是同一种"乘加"运算——正好匹配 GPU 数千个简单核心"同一指令、海量数据"的并行结构。而 if 分支会让同一批线程走向不同路径，只能排队分别执行，并行优势荡然无存。CPU 核心少但单核强，擅长复杂串行逻辑，面对"人海战术"式的矩阵乘法没有优势。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 3.2（改写，2′）　把下面的 for 循环改成一行向量化代码，并说明为什么更快：<br><code style="display:block;margin-top:6px;padding:8px 12px;background:#F1F5F9;border-radius:6px;">s = 0<br>for i in range(len(a)):<br>&nbsp;&nbsp;&nbsp;&nbsp;s += a[i] * b[i]</code></div>
+        <div class="a">
+            <p><strong>改写</strong>：<code>s = torch.dot(a, b)</code>（或 <code>(a * b).sum()</code>）</p>
+            <p><strong>为什么更快</strong>（两点）：</p>
+            <ol style="line-height:1.9;margin:4px 0;padding-left:22px;">
+                <li><strong>解释器开销</strong>：for 版本每轮循环 Python 都要做类型检查、索引计算、字节码解释，\(n\) 大时开销远超计算本身；torch.dot 把整个循环交给底层 C/CUDA 库一次完成。</li>
+                <li><strong>并行</strong>：各分量乘法 \(a_i b_i\) 互不依赖，可用 SIMD 指令或 GPU 一次算完再做归约求和；for 循环只能串行。</li>
+            </ol>
+            <p><strong>讲评</strong>：同一段数学，速度常差几十到上百倍——"写深度学习代码的第一工程习惯：消灭 for 循环"。</p>
+        </div>
+    </div>
+</section>
+
+<!-- ==================== 第 4 章 ==================== -->
+<section class="chapter" id="ch4">
+    <div class="chapter-head">
+        <span class="chapter-num">4</span>
+        <h2>数据表示与张量（约 6 分钟）</h2>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 4.1（口答，2′）　一批 64 张 224×224 的 RGB 图片，在 PyTorch 中的张量形状是什么？每一维分别是什么含义？</div>
+        <div class="a">
+            <p><strong>形状</strong>：\([64,\ 3,\ 224,\ 224]\)（PyTorch 采用 NCHW 顺序）。</p>
+            <p><strong>逐维含义</strong>：<strong>64</strong> = 批量（batch size，一次送入网络的图片数）；<strong>3</strong> = 通道（R/G/B 三个颜色通道）；<strong>224×224</strong> = 每张图的高与宽（像素数）。</p>
+            <p><strong>讲评</strong>：批量维度永远在第 0 维——所有框架数据加载的统一约定。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 4.2（判断+纠错，2′）　代码 <code>x_gpu + y_cpu</code>（x 在 GPU、y 在 CPU）会发生什么？如何修复？</div>
+        <div class="a">
+            <p><strong>结果</strong>：直接报错（类似 Expected all tensors to be on the same device）——PyTorch 要求参与运算的张量在同一设备上，加法要在某个设备的内存里实际执行。</p>
+            <p><strong>修复</strong>：把其中一个搬到另一个所在的设备，通常以数据所在的 GPU 为准：</p>
+            <div class="codecard">
+                <div class="code-label">修复示例</div>
+                <pre>y = y.to(x.device)  # 或 y = y.cuda()（当 x 在 GPU 上）
+z = x + y           # 现在可以正常运算</pre>
+            </div>
+            <p><strong>讲评</strong>：同理还有 dtype 一致性（float32 与 float16 混用也会报错）。口诀：<strong>运算前查两样——dtype 一致、device 一致</strong>。这是初学者最高频的报错之一。</p>
+        </div>
+    </div>
+
+    <div class="quiz">
+        <div class="q">练习 4.3（口答，2′）　图片张量 \([32, 3, 224, 224]\) 送入全连接层之前需要展平，展平后的形状是什么？每张图片有多少个输入特征？</div>
+        <div class="a">
+            <p><strong>每张图的特征数</strong>（通道×高×宽全部拉直）：\[3 \times 224 \times 224 = 3 \times 50176 = 150528\]</p>
+            <p><strong>展平后的形状</strong>（批量维保持不动，其余维合并）：\[[32,\ 3,\ 224,\ 224] \;\longrightarrow\; [32,\ 150528]\]代码写法：<code>x.view(32, -1)</code>（-1 让框架自动算出 150528）。</p>
+            <p><strong>讲评</strong>：若下一层有 1000 个神经元，仅这一层权重就有 \(150528 \times 1000 \approx 1.5\) 亿个参数——这是全连接不适合直接处理图像、需要卷积网络（第 04 讲）的根本原因。</p>
+        </div>
+    </div>
+</section>
+
+<div class="footer">
+    深度学习课程站 · 第02讲 深度学习基础 · 随堂练习（第1~4章）· 基于《动手学深度学习》课程<br>
+    课程反馈：dlcourses2026@sina.com
+</div>
+
+</div><!-- /page -->
+
+<script src="../assets/katex/katex.min.js"></script>
+<script src="../assets/katex/auto-render.min.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    renderMathInElement(document.body, {
+        delimiters: [
+            {left: '$$', right: '$$', display: true},
+            {left: '\\[', right: '\\]', display: true},
+            {left: '\\(', right: '\\)', display: false}
+        ]
+    });
+    document.querySelectorAll('.quiz').forEach(function (q) {
+        q.addEventListener('click', function () { q.classList.toggle('open'); });
+    });
+    var allOpen = false;
+    document.getElementById('ex-toggle-all').addEventListener('click', function () {
+        allOpen = !allOpen;
+        document.querySelectorAll('.quiz').forEach(function (q) {
+            q.classList.toggle('open', allOpen);
+        });
+    });
+});
+</script>
+
+</body>
+</html>

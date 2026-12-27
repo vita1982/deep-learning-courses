@@ -1,0 +1,10 @@
+{
+  "name": "deep-learning-courses",
+  "private": true,
+  "version": "1.0.0",
+  "description": "深度学习课程站：静态讲义 + Vercel Serverless API（登录/进度/留言）",
+  "dependencies": {
+    "@vercel/postgres": "^0.10.0",
+    "bcryptjs": "^2.4.3"
+  }
+}
