@@ -1,21 +1,60 @@
-/* 学生账号管理：DELETE 删除指定学生（仅教师；关联数据级联删除） */
+/* 学生账号管理：POST 手动添加单个学生；DELETE 删除指定学生（仅教师） */
+const bcrypt = require('bcryptjs');
 const { sql, getBody, getSessionUser, json } = require('../_db');
 
+const SID_RE = /^[A-Za-z0-9_-]{2,32}$/;
+
+async function requireAdmin(req, res) {
+    const user = await getSessionUser(req);
+    if (!user) { json(res, 401, { error: '未登录' }); return null; }
+    if (user.role !== 'admin') { json(res, 403, { error: '仅教师账号可操作' }); return null; }
+    return user;
+}
+
 module.exports = async function handler(req, res) {
-    if (req.method !== 'DELETE') return json(res, 405, { error: '仅支持 DELETE' });
     try {
-        const user = await getSessionUser(req);
-        if (!user) return json(res, 401, { error: '未登录' });
-        if (user.role !== 'admin') return json(res, 403, { error: '仅教师账号可操作' });
+        const user = await requireAdmin(req, res);
+        if (!user) return;
 
-        const body = await getBody(req);
-        const studentId = String(body.student_id || '').trim();
-        if (!studentId) return json(res, 400, { error: '参数不正确' });
-        if (studentId.toLowerCase() === 'admin') return json(res, 400, { error: '教师账号不可删除' });
+        if (req.method === 'POST') {
+            const body = await getBody(req);
+            const studentId = String(body.student_id || '').trim();
+            const name = String(body.name || '').trim();
+            const password = String(body.password || '');
+            if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
+                return json(res, 400, { error: '学号格式不正确（2~32 位字母、数字、下划线或连字符）' });
+            }
+            if (!name || name.length > 32) {
+                return json(res, 400, { error: '请填写姓名（不超过 32 字）' });
+            }
+            if (password.length < 6 || password.length > 64) {
+                return json(res, 400, { error: '初始密码长度须为 6~64 位' });
+            }
+            const hash = await bcrypt.hash(password, 10);
+            try {
+                await sql`INSERT INTO users (student_id, name, password_hash)
+                          VALUES (${studentId}, ${name}, ${hash})`;
+            } catch (e) {
+                if (String(e.message || '').includes('unique')) {
+                    return json(res, 409, { error: '该学号已存在' });
+                }
+                throw e;
+            }
+            return json(res, 200, { ok: true });
+        }
 
-        const { rowCount } = await sql`DELETE FROM users WHERE student_id = ${studentId} AND role <> 'admin'`;
-        if (rowCount === 0) return json(res, 404, { error: '未找到该学生账号' });
-        return json(res, 200, { ok: true });
+        if (req.method === 'DELETE') {
+            const body = await getBody(req);
+            const studentId = String(body.student_id || '').trim();
+            if (!studentId) return json(res, 400, { error: '参数不正确' });
+            if (studentId.toLowerCase() === 'admin') return json(res, 400, { error: '教师账号不可删除' });
+
+            const { rowCount } = await sql`DELETE FROM users WHERE student_id = ${studentId} AND role <> 'admin'`;
+            if (rowCount === 0) return json(res, 404, { error: '未找到该学生账号' });
+            return json(res, 200, { ok: true });
+        }
+
+        return json(res, 405, { error: '仅支持 POST/DELETE' });
     } catch (e) {
         return json(res, 500, { error: '服务器错误，请稍后重试' });
     }

@@ -44,6 +44,32 @@
         }
         .del:hover { background: #FEF2F2; }
         .msg { margin: 30px 0; text-align: center; color: #64748B; font-size: 15px; }
+        .panel {
+            background: #fff; border: 1px solid #E2E8F0; border-radius: 12px;
+            padding: 18px 20px; margin: 20px 0 4px;
+        }
+        .panel h2 { margin: 0 0 14px; }
+        .panel h3 { margin: 0 0 10px; font-size: 14px; color: #475569; }
+        .mgmt-grid { display: flex; gap: 24px; flex-wrap: wrap; }
+        .mgmt-grid .box { flex: 1; min-width: 300px; }
+        .box input[type="text"], .box input[type="password"] {
+            width: 100%; box-sizing: border-box; padding: 8px 10px; margin-bottom: 8px;
+            font-size: 13px; border: 1px solid #CBD5E1; border-radius: 8px;
+        }
+        .box input[type="file"] { font-size: 13px; margin-bottom: 8px; }
+        .box .act {
+            padding: 7px 18px; border: none; background: #2563EB; color: #fff;
+            border-radius: 8px; font-size: 13px; cursor: pointer;
+        }
+        .box .act:disabled { background: #94A3B8; cursor: default; }
+        .msg-line { margin-left: 10px; font-size: 13px; }
+        .msg-line.ok { color: #16A34A; }
+        .msg-line.err { color: #DC2626; }
+        #imp-preview { max-height: 220px; overflow-y: auto; margin: 8px 0; }
+        #imp-preview table { font-size: 12px; }
+        #imp-preview .bad { color: #DC2626; }
+        #imp-preview .ok2 { color: #16A34A; }
+        .tip { font-size: 12px; color: #94A3B8; margin: 4px 0 8px; }
     </style>
 </head>
 <body>
@@ -52,8 +78,31 @@
         <h1>📊 教师看板</h1>
         <a href="index.html">← 返回课程首页</a>
     </div>
+    <div class="panel" id="mgmt">
+        <h2>👥 学生管理</h2>
+        <div class="mgmt-grid">
+            <div class="box">
+                <h3>① 手动添加学生账号</h3>
+                <input type="text" id="add-sid" placeholder="学号（登录账号）">
+                <input type="text" id="add-name" placeholder="姓名">
+                <input type="text" id="add-pwd" placeholder="初始密码（6~64 位）">
+                <button class="act" id="add-btn" type="button">添加学生</button>
+                <span class="msg-line" id="add-msg"></span>
+            </div>
+            <div class="box">
+                <h3>② 点名册批量导入（开课前预置）</h3>
+                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」两列表头；缺学号的行会被跳过。</p>
+                <input type="file" id="imp-file" accept=".xlsx,.xls,.csv">
+                <input type="text" id="imp-pwd" placeholder="统一初始密码（6~64 位，课堂上公布）">
+                <div id="imp-preview"></div>
+                <button class="act" id="imp-btn" type="button" disabled>开始导入</button>
+                <span class="msg-line" id="imp-msg"></span>
+            </div>
+        </div>
+    </div>
     <div id="app"><p class="msg">数据加载中…</p></div>
 </div>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
 <script>
 (function () {
@@ -226,6 +275,143 @@
             app.appendChild(item);
         });
     }
+
+    /* ---------- 学生管理 ---------- */
+    function setMsg(el, text, ok) {
+        el.textContent = text;
+        el.className = 'msg-line ' + (ok ? 'ok' : 'err');
+    }
+
+    document.getElementById('add-btn').addEventListener('click', function () {
+        var sid = document.getElementById('add-sid').value.trim();
+        var name = document.getElementById('add-name').value.trim();
+        var pwd = document.getElementById('add-pwd').value;
+        var msg = document.getElementById('add-msg');
+        if (!sid || !name || !pwd) { setMsg(msg, '请填写完整', false); return; }
+        this.disabled = true;
+        var btn = this;
+        fetch('/api/admin/users', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ student_id: sid, name: name, password: pwd })
+        }).then(function (r) {
+            return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+        }).then(function (res) {
+            btn.disabled = false;
+            if (!res.ok) { setMsg(msg, res.d.error || '添加失败', false); return; }
+            setMsg(msg, '✓ 已添加，即将刷新…', true);
+            setTimeout(function () { location.reload(); }, 1500);
+        }).catch(function () {
+            btn.disabled = false;
+            setMsg(msg, '网络异常', false);
+        });
+    });
+
+    var impRows = [];
+    function renderPreview() {
+        var box = document.getElementById('imp-preview');
+        box.innerHTML = '';
+        document.getElementById('imp-btn').disabled = true;
+        if (!impRows.length) return;
+        var okCnt = impRows.filter(function (r) { return r.ok; }).length;
+        var t = document.createElement('table');
+        var hr = t.insertRow();
+        ['学号', '姓名', '状态'].forEach(function (h) {
+            var th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
+        });
+        impRows.forEach(function (r) {
+            var tr = t.insertRow();
+            [r.student_id || '—', r.name || '—'].forEach(function (v) {
+                var td = tr.insertCell(); td.textContent = v;
+            });
+            var td = tr.insertCell();
+            td.textContent = r.ok ? '✓ 待导入' : '✗ ' + r.reason;
+            td.className = r.ok ? 'ok2' : 'bad';
+        });
+        box.appendChild(t);
+        var info = document.createElement('p');
+        info.className = 'tip';
+        info.textContent = '共 ' + impRows.length + ' 行：可导入 ' + okCnt + ' 行，跳过 ' + (impRows.length - okCnt) + ' 行';
+        box.appendChild(info);
+        document.getElementById('imp-btn').disabled = okCnt === 0;
+    }
+
+    document.getElementById('imp-file').addEventListener('change', function () {
+        var f = this.files[0];
+        var msg = document.getElementById('imp-msg');
+        impRows = [];
+        renderPreview();
+        if (!f) return;
+        if (typeof XLSX === 'undefined') {
+            setMsg(msg, '表格解析组件未加载成功，请检查网络后刷新页面', false);
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function (e) {
+            try {
+                var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+                var ws = wb.Sheets[wb.SheetNames[0]];
+                var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+                var hi = -1, ciSid = -1, ciName = -1;
+                for (var i = 0; i < Math.min(rows.length, 8); i++) {
+                    var cells = rows[i].map(function (c) { return String(c).trim().toLowerCase(); });
+                    var js = cells.findIndex(function (c) { return c === '学号' || c === 'student_id' || c === 'studentid' || c === 'sid'; });
+                    var jn = cells.findIndex(function (c) { return c === '姓名' || c === 'name'; });
+                    if (js >= 0 && jn >= 0) { hi = i; ciSid = js; ciName = jn; break; }
+                }
+                if (hi < 0) { setMsg(msg, '未找到「学号」「姓名」表头', false); return; }
+                var SID_RE = /^[A-Za-z0-9_-]{2,32}$/;
+                for (var r = hi + 1; r < rows.length; r++) {
+                    var rawSid = rows[r][ciSid];
+                    var sid = (typeof rawSid === 'number') ? String(Math.trunc(rawSid)) : String(rawSid).trim();
+                    var name = String(rows[r][ciName]).trim();
+                    if (!sid && !name) continue;
+                    var ok = true, reason = '';
+                    if (!sid) { ok = false; reason = '缺学号'; }
+                    else if (!SID_RE.test(sid)) { ok = false; reason = '学号格式非法'; }
+                    else if (sid.toLowerCase() === 'admin') { ok = false; reason = '保留账号'; }
+                    else if (!name) { ok = false; reason = '缺姓名'; }
+                    impRows.push({ student_id: sid, name: name, ok: ok, reason: reason });
+                }
+                renderPreview();
+                setMsg(msg, '', true);
+            } catch (err) {
+                setMsg(msg, '文件解析失败：' + err.message, false);
+            }
+        };
+        reader.readAsArrayBuffer(f);
+    });
+
+    document.getElementById('imp-btn').addEventListener('click', function () {
+        var pwd = document.getElementById('imp-pwd').value;
+        var msg = document.getElementById('imp-msg');
+        var valid = impRows.filter(function (r) { return r.ok; })
+            .map(function (r) { return { student_id: r.student_id, name: r.name }; });
+        if (!valid.length) return;
+        if (pwd.length < 6 || pwd.length > 64) { setMsg(msg, '请填写 6~64 位统一初始密码', false); return; }
+        if (!confirm('将为 ' + valid.length + ' 名学生创建账号，初始密码统一为所填密码。\n已存在的学号会自动跳过。确认导入？')) return;
+        this.disabled = true;
+        var btn = this;
+        fetch('/api/admin/import', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ initial_password: pwd, students: valid })
+        }).then(function (r) {
+            return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+        }).then(function (res) {
+            btn.disabled = false;
+            if (!res.ok) { setMsg(msg, res.d.error || '导入失败', false); return; }
+            var d = res.d;
+            var text = '✓ 新增 ' + d.added_count + ' 人';
+            if (d.skipped_count) text += '，已存在跳过 ' + d.skipped_count + ' 人';
+            if (d.invalid_count) text += '，格式无效 ' + d.invalid_count + ' 人';
+            setMsg(msg, text + '，即将刷新…', true);
+            setTimeout(function () { location.reload(); }, 2000);
+        }).catch(function () {
+            btn.disabled = false;
+            setMsg(msg, '网络异常', false);
+        });
+    });
 })();
 </script>
 </body>
