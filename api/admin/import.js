@@ -32,11 +32,11 @@ module.exports = async function handler(req, res) {
                 invalid.push({ student_id: sid, name, reason: '格式不正确' });
                 continue;
             }
-            if (seen.has(sid)) {
+            if (seen.has(sid.toLowerCase())) {
                 invalid.push({ student_id: sid, name, reason: '名册内学号重复' });
                 continue;
             }
-            seen.add(sid);
+            seen.add(sid.toLowerCase());
             valid.push({ sid, name });
         }
         if (!valid.length) {
