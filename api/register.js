@@ -20,7 +20,7 @@ module.exports = async function handler(req, res) {
             return json(res, 403, { error: '班级口令不正确' });
         }
         if (!/^[A-Za-z0-9_-]{2,32}$/.test(studentId)) {
-            return json(res, 400, { error: '学号格式不正确（2~32 位字母或数字）' });
+            return json(res, 400, { error: '学号格式不正确（2~32 位字母、数字、下划线或连字符）' });
         }
         if (studentId.toLowerCase() === 'admin') {
             return json(res, 400, { error: '该学号不可注册' });
