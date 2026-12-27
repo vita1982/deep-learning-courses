@@ -49,6 +49,10 @@ async function init() {
     await sql`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments (parent_id, created_at)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_comments_chapter ON comments (chapter, created_at)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at)`;
+    /* 学期分组与账号停用：term 为空表示未分组；disabled 保留学习数据、禁止登录 */
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS term TEXT`;
+    await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`ALTER TABLE roster ADD COLUMN IF NOT EXISTS term TEXT`;
     /* 教师账号：以 ADMIN_PASSWORD 环境变量为准，不存在则创建、不一致则同步 */
     const adminPass = process.env.ADMIN_PASSWORD;
     if (adminPass) {
@@ -113,9 +117,9 @@ async function getSessionUser(req) {
     const token = getTokenFromReq(req);
     if (!token) return null;
     const { rows } = await sql`
-        SELECT u.id, u.student_id, u.name, u.role
+        SELECT u.id, u.student_id, u.name, u.role, u.term
         FROM sessions s JOIN users u ON u.id = s.user_id
-        WHERE s.token = ${token} AND s.expires_at > NOW()
+        WHERE s.token = ${token} AND s.expires_at > NOW() AND u.disabled = FALSE
         LIMIT 1`;
     return rows[0] || null;
 }

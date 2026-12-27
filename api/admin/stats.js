@@ -9,7 +9,7 @@ module.exports = async function handler(req, res) {
         if (user.role !== 'admin') return json(res, 403, { error: '仅教师账号可访问' });
 
         const users = await sql`
-            SELECT id, student_id, name, role, created_at
+            SELECT id, student_id, name, role, created_at, term, disabled
             FROM users ORDER BY created_at ASC`;
         const progress = await sql`
             SELECT user_id, chapter, seconds, completed, updated_at
@@ -20,7 +20,7 @@ module.exports = async function handler(req, res) {
             ORDER BY c.created_at DESC
             LIMIT 200`;
         const roster = await sql`
-            SELECT student_id, name, created_at FROM roster ORDER BY created_at ASC`;
+            SELECT student_id, name, created_at, term FROM roster ORDER BY created_at ASC`;
 
         const ct = await sql`SELECT COUNT(*)::int AS n FROM comments`;
         return json(res, 200, {

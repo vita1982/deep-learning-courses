@@ -14,12 +14,15 @@ module.exports = async function handler(req, res) {
             return json(res, 400, { error: '请填写学号和密码' });
         }
         const { rows } = await sql`
-            SELECT id, student_id, name, role, password_hash
+            SELECT id, student_id, name, role, password_hash, disabled
             FROM users WHERE student_id = ${studentId} LIMIT 1`;
         const user = rows[0];
         if (!user) return json(res, 401, { error: '学号或密码不正确' });
         const ok = await bcrypt.compare(password, user.password_hash);
         if (!ok) return json(res, 401, { error: '学号或密码不正确' });
+        if (user.disabled) {
+            return json(res, 403, { error: '该账号已停用（所属学期课程已结束），如需恢复请联系任课教师' });
+        }
 
         /* 顺手清理过期会话 */
         await sql`DELETE FROM sessions WHERE expires_at < NOW()`;

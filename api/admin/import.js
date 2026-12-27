@@ -23,6 +23,7 @@ module.exports = async function handler(req, res) {
         if (req.method !== 'POST') return json(res, 405, { error: '仅支持 POST/DELETE' });
 
         const body = await getBody(req);
+        const batchTerm = String(body.term || '').trim().slice(0, 32);
         const students = Array.isArray(body.students) ? body.students : [];
         if (!students.length) return json(res, 400, { error: '没有可导入的学生' });
         if (students.length > 500) return json(res, 400, { error: '单次最多导入 500 人' });
@@ -43,7 +44,8 @@ module.exports = async function handler(req, res) {
                 continue;
             }
             seen.add(sid.toLowerCase());
-            valid.push({ sid, name });
+            const rowTerm = String((s && s.term) || batchTerm || '').trim().slice(0, 32);
+            valid.push({ sid, name, term: rowTerm });
         }
         if (!valid.length) {
             return json(res, 400, { error: '没有格式合法的学生可导入', invalid });
@@ -51,13 +53,24 @@ module.exports = async function handler(req, res) {
 
         const added = [];
         const skipped = [];
+        let termSynced = 0;
         for (const v of valid) {
+            const termVal = v.term || null;
             const { rowCount } = await sql`
-                INSERT INTO roster (student_id, name)
-                VALUES (${v.sid}, ${v.name})
+                INSERT INTO roster (student_id, name, term)
+                VALUES (${v.sid}, ${v.name}, ${termVal})
                 ON CONFLICT (student_id) DO NOTHING`;
-            if (rowCount > 0) added.push(v.sid);
-            else skipped.push({ student_id: v.sid, name: v.name, reason: '名册中已存在' });
+            if (rowCount > 0) {
+                added.push(v.sid);
+            } else {
+                skipped.push({ student_id: v.sid, name: v.name, reason: '名册中已存在' });
+            }
+            /* 指定了学期时，同步更新已存在名册/账号的学期分组（不改动学生姓名） */
+            if (termVal) {
+                const rUp = await sql`UPDATE roster SET term = ${termVal} WHERE student_id = ${v.sid}`;
+                await sql`UPDATE users SET term = ${termVal} WHERE student_id = ${v.sid} AND role <> 'admin'`;
+                termSynced += rUp.rowCount || 0;
+            }
         }
 
         return json(res, 200, {
@@ -65,6 +78,7 @@ module.exports = async function handler(req, res) {
             added_count: added.length,
             skipped_count: skipped.length,
             invalid_count: invalid.length,
+            term_synced_count: termSynced,
             skipped,
             invalid
         });

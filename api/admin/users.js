@@ -21,6 +21,7 @@ module.exports = async function handler(req, res) {
             const studentId = String(body.student_id || '').trim();
             const name = String(body.name || '').trim();
             const password = String(body.password || '');
+            const term = String(body.term || '').trim().slice(0, 32) || null;
             if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
                 return json(res, 400, { error: '学号格式不正确（2~32 位字母、数字、下划线或连字符）' });
             }
@@ -32,8 +33,8 @@ module.exports = async function handler(req, res) {
             }
             const hash = await bcrypt.hash(password, 10);
             try {
-                await sql`INSERT INTO users (student_id, name, password_hash)
-                          VALUES (${studentId}, ${name}, ${hash})`;
+                await sql`INSERT INTO users (student_id, name, password_hash, term)
+                          VALUES (${studentId}, ${name}, ${hash}, ${term})`;
             } catch (e) {
                 if (String(e.message || '').includes('unique')) {
                     return json(res, 409, { error: '该学号已存在' });
@@ -54,15 +55,20 @@ module.exports = async function handler(req, res) {
             return json(res, 200, { ok: true });
         }
 
-        /* 重置已注册学生的密码：{ student_id, password } */
+        /* 重置密码 { student_id, password } 或 单个账号停用/启用 { student_id, disabled } */
         if (req.method === 'PATCH') {
             const body = await getBody(req);
             const studentId = String(body.student_id || '').trim();
-            const password = String(body.password || '');
+            const hasPwd = typeof body.password === 'string' && body.password.length > 0;
+            const password = hasPwd ? body.password : '';
+            const hasDisabled = typeof body.disabled === 'boolean';
             if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
                 return json(res, 400, { error: '学号格式不正确或为教师账号' });
             }
-            if (password.length < 6 || password.length > 64) {
+            if (!hasPwd && !hasDisabled) {
+                return json(res, 400, { error: '请提供新密码或停用状态' });
+            }
+            if (hasPwd && (password.length < 6 || password.length > 64)) {
                 return json(res, 400, { error: '新密码长度须为 6~64 位' });
             }
             const found = await sql`SELECT id FROM users WHERE student_id = ${studentId} AND role <> 'admin' LIMIT 1`;
@@ -70,10 +76,17 @@ module.exports = async function handler(req, res) {
                 return json(res, 404, { error: '未找到该学生账号（未注册学生请自行注册或在上方手动添加）' });
             }
             const uid = found.rows[0].id;
-            const hash = await bcrypt.hash(password, 10);
-            await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${uid}`;
-            /* 强制旧会话失效，学生下次用新密码重新登录 */
-            await sql`DELETE FROM sessions WHERE user_id = ${uid}`;
+            if (hasDisabled) {
+                await sql`UPDATE users SET disabled = ${body.disabled} WHERE id = ${uid}`;
+            }
+            if (hasPwd) {
+                const hash = await bcrypt.hash(password, 10);
+                await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${uid}`;
+            }
+            /* 重置密码或停用时强制旧会话失效 */
+            if (hasPwd || (hasDisabled && body.disabled === true)) {
+                await sql`DELETE FROM sessions WHERE user_id = ${uid}`;
+            }
             return json(res, 200, { ok: true });
         }
 

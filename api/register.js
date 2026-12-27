@@ -27,7 +27,7 @@ module.exports = async function handler(req, res) {
 
         /* 白名单校验：必须在教师导入的名册中，且姓名一致 */
         const { rows: rosterRows } = await sql`
-            SELECT name FROM roster WHERE student_id = ${studentId} LIMIT 1`;
+            SELECT name, term FROM roster WHERE student_id = ${studentId} LIMIT 1`;
         if (rosterRows.length === 0) {
             return json(res, 403, { error: '该学号不在本课程名册中，如有疑问请联系任课教师' });
         }
@@ -36,8 +36,11 @@ module.exports = async function handler(req, res) {
         }
 
         const { rows: existRows } = await sql`
-            SELECT id FROM users WHERE student_id = ${studentId} LIMIT 1`;
+            SELECT id, disabled FROM users WHERE student_id = ${studentId} LIMIT 1`;
         if (existRows.length > 0) {
+            if (existRows[0].disabled) {
+                return json(res, 403, { error: '该账号已停用，请联系任课教师恢复，无法重新注册' });
+            }
             return json(res, 409, { error: '该学号已注册，请直接登录' });
         }
 
@@ -45,8 +48,8 @@ module.exports = async function handler(req, res) {
         let userRow;
         try {
             const { rows } = await sql`
-                INSERT INTO users (student_id, name, password_hash)
-                VALUES (${studentId}, ${rosterRows[0].name}, ${hash})
+                INSERT INTO users (student_id, name, password_hash, term)
+                VALUES (${studentId}, ${rosterRows[0].name}, ${hash}, ${rosterRows[0].term || null})
                 RETURNING id, student_id, name, role`;
             userRow = rows[0];
         } catch (e) {

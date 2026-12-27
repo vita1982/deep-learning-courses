@@ -72,6 +72,19 @@
         #imp-preview .bad { color: #DC2626; }
         #imp-preview .ok2 { color: #16A34A; }
         .tip { font-size: 12px; color: #94A3B8; margin: 4px 0 8px; }
+        .badge-off { color: #B91C1C; background: #FEE2E2; padding: 1px 8px; border-radius: 4px; font-size: 12px; margin-left: 6px; font-weight: 600; }
+        .term-tag { color: #1D4ED8; background: #EFF6FF; padding: 1px 8px; border-radius: 4px; font-size: 12px; }
+        .term-bar { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px; padding: 14px 16px; margin-top: 18px; }
+        .term-bar h3 { margin: 0 0 10px; font-size: 14.5px; color: #0F172A; }
+        .term-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+        .term-controls select { padding: 7px 10px; border: 1px solid #CBD5E1; border-radius: 8px; font-size: 13px; background: #fff; }
+        .term-controls button { padding: 7px 14px; border-radius: 8px; font-size: 13px; cursor: pointer; border: 1px solid transparent; }
+        .term-controls button:disabled { opacity: .45; cursor: not-allowed; }
+        .btn-primary { background: #EFF6FF; color: #1D4ED8; border-color: #BFDBFE !important; }
+        .btn-danger { background: #FEF2F2; color: #B91C1C; border-color: #FCA5A5 !important; }
+        .btn-success { background: #F0FDF4; color: #15803D; border-color: #86EFAC !important; }
+        .mini-btn { margin-right: 6px; background: #F8FAFC; color: #334155; border: 1px solid #CBD5E1; padding: 5px 10px; border-radius: 8px; cursor: pointer; font-size: 12px; }
+        tr.disabled-row td { background: #F8FAFC; color: #94A3B8; }
     </style>
 </head>
 <body>
@@ -90,20 +103,37 @@
                 <input type="text" id="add-sid" placeholder="学号（登录账号）">
                 <input type="text" id="add-name" placeholder="姓名">
                 <input type="text" id="add-pwd" placeholder="初始密码（6~64 位）">
+                <input type="text" id="add-term" list="term-datalist" placeholder="所属学期/年级（如 2026-2027-1，选填）">
                 <button class="act" id="add-btn" type="button">添加学生</button>
                 <span class="msg-line" id="add-msg"></span>
             </div>
             <div class="box">
                 <h3>② 点名册批量导入（开课前预置名册）</h3>
-                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」两列表头，缺学号的行会被跳过。导入后学生即可在登录页自行注册（仅限名册内学号，姓名须与名册一致）。</p>
+                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」表头，可含「学期」列。若下方指定了学期（或表格含学期列），已存在名册的学号也会同步更新其学期分组；学生注册后自动继承名册学期。</p>
+                <input type="text" id="imp-term" list="term-datalist" placeholder="本批次学期（如 2026-2027-1，选填；Excel 含「学期」列时优先按列）">
                 <input type="file" id="imp-file" accept=".xlsx,.xls,.csv">
                 <div id="imp-preview"></div>
                 <button class="act" id="imp-btn" type="button" disabled>开始导入</button>
                 <span class="msg-line" id="imp-msg"></span>
             </div>
         </div>
+        <div class="term-bar">
+            <h3>③ 学期 / 年级分组管理与批量失效</h3>
+            <div class="term-controls">
+                <label for="term-select" style="font-size:13px;color:#475569;">按学期查看：</label>
+                <select id="term-select"><option value="__all__">全部学期</option></select>
+                <span id="term-stats" class="tip" style="margin:0;"></span>
+            </div>
+            <div class="term-controls" style="margin-top:10px;">
+                <button type="button" class="btn-primary" id="term-assign-btn">本组调整至其他学期</button>
+                <button type="button" class="btn-danger" id="term-deactivate-btn">一键停用本组账号（课程结束）</button>
+                <button type="button" class="btn-success" id="term-restore-btn">恢复启用本组账号</button>
+            </div>
+            <p class="tip" style="margin:8px 0 0;">「停用」会让该学期已注册学生立即退出登录且无法再登录（也无法通过重新注册绕过），其学习进度和留言全部保留，可随时恢复。为防止误操作，请先选择具体学期（或「未分组」）再批量操作。</p>
+        </div>
     </div>
     <div id="app"><p class="msg">数据加载中…</p></div>
+    <datalist id="term-datalist"></datalist>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 
@@ -124,19 +154,124 @@
         } catch (e) { return ''; }
     }
 
-    fetch('/api/admin/stats', { credentials: 'same-origin' })
-        .then(function (r) {
-            if (r.status === 403) { app.innerHTML = '<p class="msg">⚠️ 仅教师账号可访问本页面</p>'; return null; }
-            if (!r.ok) throw new Error('load failed');
-            return r.json();
-        })
-        .then(function (data) {
-            if (!data) return;
-            render(data);
-        })
-        .catch(function () {
-            app.innerHTML = '<p class="msg">数据加载失败，请刷新重试</p>';
+    var lastData = null;
+    var selectedTerm = '__all__';
+
+    function loadData() {
+        return fetch('/api/admin/stats', { credentials: 'same-origin' })
+            .then(function (r) {
+                if (r.status === 403) { app.innerHTML = '<p class="msg">⚠️ 仅教师账号可访问本页面</p>'; return null; }
+                if (r.status === 401) { app.innerHTML = '<p class="msg">⚠️ 请先登录教师账号后再访问本页面</p>'; return null; }
+                if (!r.ok) throw new Error('load failed');
+                return r.json();
+            })
+            .then(function (data) {
+                if (!data) return;
+                lastData = data;
+                refreshTermBar();
+                render(data);
+            })
+            .catch(function () {
+                app.innerHTML = '<p class="msg">数据加载失败，请刷新重试</p>';
+            });
+    }
+    loadData();
+
+    function termOf(obj) { return (obj && obj.term ? String(obj.term) : '').trim(); }
+    function matchTerm(obj) {
+        if (selectedTerm === '__all__') return true;
+        if (selectedTerm === '__none__') return termOf(obj) === '';
+        return termOf(obj) === selectedTerm;
+    }
+    function selectedLabel() {
+        if (selectedTerm === '__all__') return '全部学期';
+        if (selectedTerm === '__none__') return '未分组';
+        return selectedTerm;
+    }
+
+    function refreshTermBar() {
+        var set = {};
+        (lastData.users || []).forEach(function (u) { if (u.role !== 'admin' && termOf(u)) set[termOf(u)] = true; });
+        (lastData.roster || []).forEach(function (r) { if (termOf(r)) set[termOf(r)] = true; });
+        var terms = Object.keys(set).sort();
+        if (selectedTerm !== '__all__' && selectedTerm !== '__none__' && terms.indexOf(selectedTerm) < 0) {
+            selectedTerm = '__all__';
+        }
+        var sel = document.getElementById('term-select');
+        sel.innerHTML = '';
+        [['__all__', '全部学期'], ['__none__', '未分组']].concat(terms.map(function (t) { return [t, t]; })).forEach(function (pair) {
+            var opt = document.createElement('option');
+            opt.value = pair[0]; opt.textContent = pair[1];
+            if (pair[0] === selectedTerm) opt.selected = true;
+            sel.appendChild(opt);
         });
+        var dl = document.getElementById('term-datalist');
+        dl.innerHTML = '';
+        terms.forEach(function (t) {
+            var opt = document.createElement('option'); opt.value = t; dl.appendChild(opt);
+        });
+        var reg = lastData.users.filter(function (u) { return u.role !== 'admin' && matchTerm(u); });
+        var off = reg.filter(function (u) { return !!u.disabled; }).length;
+        var ros = (lastData.roster || []).filter(matchTerm).length;
+        document.getElementById('term-stats').textContent =
+            '当前范围「' + selectedLabel() + '」：注册学生 ' + reg.length + ' 人（已停用 ' + off + ' 人），名册 ' + ros + ' 人';
+        var isAll = selectedTerm === '__all__';
+        document.getElementById('term-assign-btn').disabled = isAll;
+        document.getElementById('term-deactivate-btn').disabled = isAll;
+        document.getElementById('term-restore-btn').disabled = isAll;
+    }
+
+    document.getElementById('term-select').addEventListener('change', function () {
+        selectedTerm = this.value;
+        if (lastData) { refreshTermBar(); render(lastData); }
+    });
+
+    function termBatchPost(body) {
+        return fetch('/api/admin/terms', {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }).then(function (r) {
+            return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+        });
+    }
+
+    document.getElementById('term-deactivate-btn').addEventListener('click', function () {
+        if (selectedTerm === '__all__') return;
+        var t = selectedTerm === '__none__' ? '' : selectedTerm;
+        if (!confirm('确定一键停用「' + selectedLabel() + '」分组下的全部已注册学生账号吗？\n\n停用后：\n1. 这些学生立即退出登录且无法再登录；\n2. 学习进度、名册和留言全部保留；\n3. 以后可随时点击「恢复启用本组账号」恢复。')) return;
+        termBatchPost({ action: 'deactivate', term: t }).then(function (res) {
+            if (!res.ok) { alert(res.d.error || '操作失败'); return; }
+            alert('已停用该组 ' + res.d.affected + ' 个学生账号。');
+            loadData();
+        }).catch(function () { alert('网络异常'); });
+    });
+
+    document.getElementById('term-restore-btn').addEventListener('click', function () {
+        if (selectedTerm === '__all__') return;
+        var t = selectedTerm === '__none__' ? '' : selectedTerm;
+        if (!confirm('确定恢复启用「' + selectedLabel() + '」分组下的学生账号吗？（恢复后学生可用原密码正常登录）')) return;
+        termBatchPost({ action: 'restore', term: t }).then(function (res) {
+            if (!res.ok) { alert(res.d.error || '操作失败'); return; }
+            alert('已恢复该组 ' + res.d.affected + ' 个学生账号。');
+            loadData();
+        }).catch(function () { alert('网络异常'); });
+    });
+
+    document.getElementById('term-assign-btn').addEventListener('click', function () {
+        if (selectedTerm === '__all__') return;
+        var fromT = selectedTerm === '__none__' ? '' : selectedTerm;
+        var np = prompt('将「' + selectedLabel() + '」分组的全部学生（含名册中未注册学生）调整到哪个学期？\n请输入新学期名称（如 2027-2028-1），留空则移入「未分组」：');
+        if (np === null) return;
+        var newT = np.trim();
+        if (newT.length > 32) { alert('学期名称不超过 32 字'); return; }
+        termBatchPost({ action: 'assign_term', from_term: fromT, new_term: newT }).then(function (res) {
+            if (!res.ok) { alert(res.d.error || '操作失败'); return; }
+            selectedTerm = newT || '__none__';
+            alert('调整完成：已更新 ' + res.d.users_updated + ' 个已注册账号、' + res.d.roster_updated + ' 条名册记录。');
+            loadData();
+        }).catch(function () { alert('网络异常'); });
+    });
 
     function render(data) {
         app.innerHTML = '';
@@ -163,8 +298,9 @@
         app.appendChild(cards);
 
         /* 进度明细表 */
+        var viewStudents = students.filter(matchTerm);
         var h2 = document.createElement('h2');
-        h2.textContent = '📖 各章学习进度（分钟 / 已读✓）';
+        h2.textContent = '📖 各章学习进度（' + selectedLabel() + ' · 分钟 / 已读✓）';
         app.appendChild(h2);
         var progByUser = {};
         data.progress.forEach(function (p) {
@@ -175,17 +311,27 @@
         var table = document.createElement('table');
         var thead = document.createElement('thead');
         var htr = document.createElement('tr');
-        ['学号', '姓名', '注册时间'].concat(CHAPTERS.map(function (c) { return c[1]; })).concat(['操作']).forEach(function (t) {
+        ['学号', '姓名', '学期', '注册时间'].concat(CHAPTERS.map(function (c) { return c[1]; })).concat(['操作']).forEach(function (t) {
             var th = document.createElement('th'); th.textContent = t; htr.appendChild(th);
         });
         thead.appendChild(htr);
         table.appendChild(thead);
         var tbody = document.createElement('tbody');
-        students.forEach(function (u) {
+        viewStudents.forEach(function (u) {
             var tr = document.createElement('tr');
-            [u.student_id, u.name, fmtDate(u.created_at)].forEach(function (v) {
-                var td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
-            });
+            if (u.disabled) tr.className = 'disabled-row';
+            var tdSid = document.createElement('td'); tdSid.textContent = u.student_id;
+            var tdName = document.createElement('td'); tdName.textContent = u.name;
+            if (u.disabled) {
+                var offB = document.createElement('span');
+                offB.className = 'badge-off'; offB.textContent = '已停用';
+                tdName.appendChild(offB);
+            }
+            var tdTerm = document.createElement('td');
+            var tSpan = document.createElement('span'); tSpan.className = 'term-tag';
+            tSpan.textContent = termOf(u) || '未分组'; tdTerm.appendChild(tSpan);
+            var tdCreated = document.createElement('td'); tdCreated.textContent = fmtDate(u.created_at);
+            tr.appendChild(tdSid); tr.appendChild(tdName); tr.appendChild(tdTerm); tr.appendChild(tdCreated);
             var up = progByUser[u.id] || {};
             CHAPTERS.forEach(function (c) {
                 var td = document.createElement('td');
@@ -218,7 +364,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ student_id: u.student_id })
                 }).then(function (r) {
-                    if (r.ok) { tr.remove(); }
+                    if (r.ok) { loadData(); }
                     else { r.json().then(function (d) { alert(d.error || '删除失败'); }); }
                 }).catch(function () { alert('网络异常'); });
             });
@@ -243,6 +389,25 @@
                     else alert((res.d && res.d.error) || '重置失败');
                 }).catch(function () { alert('网络异常'); });
             });
+            var togBtn = document.createElement('button');
+            togBtn.type = 'button';
+            togBtn.textContent = u.disabled ? '启用' : '停用';
+            togBtn.className = 'mini-btn';
+            togBtn.addEventListener('click', function () {
+                var tip = u.disabled
+                    ? '确定恢复启用学生 ' + u.name + '（' + u.student_id + '）的账号吗？'
+                    : '确定停用学生 ' + u.name + '（' + u.student_id + '）的账号吗？\n停用后该生立即下线且无法登录，学习数据保留。';
+                if (!confirm(tip)) return;
+                fetch('/api/admin/users', {
+                    method: 'PATCH', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ student_id: u.student_id, disabled: !u.disabled })
+                }).then(function (r) {
+                    if (r.ok) loadData();
+                    else r.json().then(function (d) { alert(d.error || '操作失败'); });
+                }).catch(function () { alert('网络异常'); });
+            });
+            tdOp.appendChild(togBtn);
             tdOp.appendChild(rstBtn);
             tdOp.appendChild(delUser);
             tr.appendChild(tdOp);
@@ -252,7 +417,7 @@
         var registeredIds = {};
         students.forEach(function (u) { registeredIds[u.student_id] = true; });
         (data.roster || []).forEach(function (r) {
-            if (registeredIds[r.student_id]) return;
+            if (registeredIds[r.student_id] || !matchTerm(r)) return;
             var tr = document.createElement('tr');
             tr.style.color = '#94A3B8';
             var tdSid = document.createElement('td'); tdSid.textContent = r.student_id;
@@ -262,7 +427,10 @@
             badge.style.cssText = 'color:#B45309;background:#FEF3C7;padding:1px 8px;border-radius:4px;font-size:12px;';
             badge.textContent = '未注册';
             tdReg.appendChild(badge);
-            tr.appendChild(tdSid); tr.appendChild(tdName); tr.appendChild(tdReg);
+            var tdTermR = document.createElement('td');
+            var tSpanR = document.createElement('span'); tSpanR.className = 'term-tag';
+            tSpanR.textContent = termOf(r) || '未分组'; tdTermR.appendChild(tSpanR);
+            tr.appendChild(tdSid); tr.appendChild(tdName); tr.appendChild(tdTermR); tr.appendChild(tdReg);
             CHAPTERS.forEach(function () {
                 var td = document.createElement('td');
                 var n = document.createElement('span'); n.className = 'none'; n.textContent = '—';
@@ -280,7 +448,7 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ student_id: r.student_id })
                 }).then(function (resp) {
-                    if (resp.ok) tr.remove();
+                    if (resp.ok) loadData();
                     else alert('移除失败');
                 }).catch(function () { alert('网络异常'); });
             });
@@ -375,6 +543,7 @@
         var sid = document.getElementById('add-sid').value.trim();
         var name = document.getElementById('add-name').value.trim();
         var pwd = document.getElementById('add-pwd').value;
+        var term = document.getElementById('add-term').value.trim();
         var msg = document.getElementById('add-msg');
         if (!sid || !name || !pwd) { setMsg(msg, '请填写完整', false); return; }
         this.disabled = true;
@@ -382,7 +551,7 @@
         fetch('/api/admin/users', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ student_id: sid, name: name, password: pwd })
+            body: JSON.stringify({ student_id: sid, name: name, password: pwd, term: term })
         }).then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, d: d }; });
         }).then(function (res) {
@@ -403,14 +572,15 @@
         document.getElementById('imp-btn').disabled = true;
         if (!impRows.length) return;
         var okCnt = impRows.filter(function (r) { return r.ok; }).length;
+        var batchTerm = document.getElementById('imp-term').value.trim();
         var t = document.createElement('table');
         var hr = t.insertRow();
-        ['学号', '姓名', '状态'].forEach(function (h) {
+        ['学号', '姓名', '学期', '状态'].forEach(function (h) {
             var th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
         });
         impRows.forEach(function (r) {
             var tr = t.insertRow();
-            [r.student_id || '—', r.name || '—'].forEach(function (v) {
+            [r.student_id || '—', r.name || '—', r.term || batchTerm || '未分组'].forEach(function (v) {
                 var td = tr.insertCell(); td.textContent = v;
             });
             var td = tr.insertCell();
@@ -441,12 +611,16 @@
                 var wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
                 var ws = wb.Sheets[wb.SheetNames[0]];
                 var rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-                var hi = -1, ciSid = -1, ciName = -1;
+                var hi = -1, ciSid = -1, ciName = -1, ciTerm = -1;
                 for (var i = 0; i < Math.min(rows.length, 8); i++) {
                     var cells = rows[i].map(function (c) { return String(c).trim().toLowerCase(); });
                     var js = cells.findIndex(function (c) { return c === '学号' || c === 'student_id' || c === 'studentid' || c === 'sid'; });
                     var jn = cells.findIndex(function (c) { return c === '姓名' || c === 'name'; });
-                    if (js >= 0 && jn >= 0) { hi = i; ciSid = js; ciName = jn; break; }
+                    if (js >= 0 && jn >= 0) {
+                        hi = i; ciSid = js; ciName = jn;
+                        ciTerm = cells.findIndex(function (c) { return c === '学期' || c === '所属学期' || c === 'term' || c === '年级'; });
+                        break;
+                    }
                 }
                 if (hi < 0) { setMsg(msg, '未找到「学号」「姓名」表头', false); return; }
                 var SID_RE = /^[A-Za-z0-9_-]{2,32}$/;
@@ -460,7 +634,8 @@
                     else if (!SID_RE.test(sid)) { ok = false; reason = '学号格式非法'; }
                     else if (sid.toLowerCase() === 'admin') { ok = false; reason = '保留账号'; }
                     else if (!name) { ok = false; reason = '缺姓名'; }
-                    impRows.push({ student_id: sid, name: name, ok: ok, reason: reason });
+                    var term = ciTerm >= 0 ? String(rows[r][ciTerm]).trim() : '';
+                    impRows.push({ student_id: sid, name: name, term: term, ok: ok, reason: reason });
                 }
                 renderPreview();
                 setMsg(msg, '', true);
@@ -471,18 +646,21 @@
         reader.readAsArrayBuffer(f);
     });
 
+    document.getElementById('imp-term').addEventListener('input', renderPreview);
+
     document.getElementById('imp-btn').addEventListener('click', function () {
         var msg = document.getElementById('imp-msg');
+        var batchTerm = document.getElementById('imp-term').value.trim();
         var valid = impRows.filter(function (r) { return r.ok; })
-            .map(function (r) { return { student_id: r.student_id, name: r.name }; });
+            .map(function (r) { return { student_id: r.student_id, name: r.name, term: r.term || '' }; });
         if (!valid.length) return;
-        if (!confirm('将把 ' + valid.length + ' 名学生加入课程名册。\n名册中已存在的学号会自动跳过。确认导入？')) return;
+        if (!confirm('将把 ' + valid.length + ' 名学生导入课程名册' + (batchTerm ? '（批次学期：' + batchTerm + '）' : '') + '。\n名册中已存在的学号会保留原姓名，但若指定了学期会同步更新其学期。确认导入？')) return;
         this.disabled = true;
         var btn = this;
         fetch('/api/admin/import', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ students: valid })
+            body: JSON.stringify({ students: valid, term: batchTerm })
         }).then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, d: d }; });
         }).then(function (res) {
@@ -490,7 +668,8 @@
             if (!res.ok) { setMsg(msg, res.d.error || '导入失败', false); return; }
             var d = res.d;
             var text = '✓ 新增 ' + d.added_count + ' 人';
-            if (d.skipped_count) text += '，已存在跳过 ' + d.skipped_count + ' 人';
+            if (d.skipped_count) text += '，名册已存在 ' + d.skipped_count + ' 人';
+            if (d.term_synced_count) text += '，已同步学期 ' + d.term_synced_count + ' 人';
             if (d.invalid_count) text += '，格式无效 ' + d.invalid_count + ' 人';
             setMsg(msg, text + '，即将刷新…', true);
             setTimeout(function () { location.reload(); }, 2000);
