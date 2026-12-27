@@ -120,6 +120,16 @@
         fd.href = '/discuss.html';
         fd.textContent = '💬 课程讨论区';
         menu.appendChild(fd);
+        if (user.role !== 'admin') {
+            var chg = document.createElement('button');
+            chg.type = 'button';
+            chg.textContent = '🔑 修改密码';
+            chg.addEventListener('click', function () {
+                menu.classList.remove('open');
+                openPasswordModal();
+            });
+            menu.appendChild(chg);
+        }
         var out = document.createElement('button');
         out.type = 'button';
         out.textContent = '🚪 退出登录';
@@ -154,6 +164,95 @@
             }
             document.body.appendChild(wrap);
         }
+    }
+
+    /* ---------- 学生自助修改密码弹窗 ---------- */
+    function openPasswordModal() {
+        var oldMask = document.getElementById('dl-pw-mask');
+        if (oldMask) oldMask.remove();
+
+        var mask = document.createElement('div');
+        mask.id = 'dl-pw-mask';
+        mask.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;';
+        var card = document.createElement('div');
+        card.style.cssText = 'background:#fff;border-radius:16px;width:360px;max-width:100%;padding:24px 26px;box-shadow:0 20px 50px rgba(15,23,42,.25);box-sizing:border-box;';
+        var title = document.createElement('h3');
+        title.textContent = '修改登录密码';
+        title.style.cssText = 'margin:0 0 6px;font-size:18px;color:#0F172A;';
+        var sub = document.createElement('p');
+        sub.textContent = '修改成功后需使用新密码重新登录';
+        sub.style.cssText = 'margin:0 0 14px;font-size:12.5px;color:#64748B;';
+        card.appendChild(title);
+        card.appendChild(sub);
+
+        function makeInput(labelText, placeholder) {
+            var lb = document.createElement('label');
+            lb.textContent = labelText;
+            lb.style.cssText = 'display:block;margin:10px 0 4px;font-size:13px;color:#475569;font-weight:600;';
+            var inp = document.createElement('input');
+            inp.type = 'password';
+            inp.placeholder = placeholder;
+            inp.maxLength = 64;
+            inp.style.cssText = 'width:100%;box-sizing:border-box;padding:9px 12px;font-size:14px;border:1px solid #CBD5E1;border-radius:8px;outline:none;';
+            card.appendChild(lb);
+            card.appendChild(inp);
+            return inp;
+        }
+
+        var inOld = makeInput('当前密码', '请输入当前登录密码');
+        var inNew = makeInput('新密码', '6~64 位新密码');
+        var inNew2 = makeInput('确认新密码', '再次输入新密码');
+
+        var errBox = document.createElement('div');
+        errBox.style.cssText = 'display:none;margin:12px 0 0;font-size:13px;color:#DC2626;';
+        card.appendChild(errBox);
+
+        var btnRow = document.createElement('div');
+        btnRow.style.cssText = 'display:flex;justify-content:flex-end;gap:10px;margin-top:20px;';
+        var cancelB = document.createElement('button');
+        cancelB.type = 'button';
+        cancelB.textContent = '取消';
+        cancelB.style.cssText = 'padding:8px 18px;border:1px solid #CBD5E1;background:#fff;color:#475569;border-radius:8px;font-size:14px;cursor:pointer;';
+        var okB = document.createElement('button');
+        okB.type = 'button';
+        okB.textContent = '确认修改';
+        okB.style.cssText = 'padding:8px 20px;border:none;background:#2563EB;color:#fff;border-radius:8px;font-size:14px;font-weight:600;cursor:pointer;';
+        btnRow.appendChild(cancelB);
+        btnRow.appendChild(okB);
+        card.appendChild(btnRow);
+        mask.appendChild(card);
+        document.body.appendChild(mask);
+        inOld.focus();
+
+        function closeM() { mask.remove(); }
+        cancelB.addEventListener('click', closeM);
+        mask.addEventListener('click', function (e) { if (e.target === mask) closeM(); });
+
+        okB.addEventListener('click', function () {
+            errBox.style.display = 'none';
+            var p0 = inOld.value, p1 = inNew.value, p2 = inNew2.value;
+            if (!p0) { errBox.textContent = '请输入当前密码'; errBox.style.display = 'block'; return; }
+            if (p1.length < 6 || p1.length > 64) { errBox.textContent = '新密码长度须为 6~64 位'; errBox.style.display = 'block'; return; }
+            if (p1 !== p2) { errBox.textContent = '两次输入的新密码不一致'; errBox.style.display = 'block'; return; }
+            okB.disabled = true;
+            api('/api/password', { json: { old_password: p0, new_password: p1 } })
+                .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+                .then(function (res) {
+                    okB.disabled = false;
+                    if (!res.ok) {
+                        errBox.textContent = (res.d && res.d.error) || '修改失败，请重试';
+                        errBox.style.display = 'block';
+                        return;
+                    }
+                    alert('密码修改成功，请使用新密码重新登录。');
+                    location.href = '/login.html';
+                })
+                .catch(function () {
+                    okB.disabled = false;
+                    errBox.textContent = '网络异常，请稍后重试';
+                    errBox.style.display = 'block';
+                });
+        });
     }
 
     /* ---------- 章节页顶栏加入讨论区入口 ---------- */

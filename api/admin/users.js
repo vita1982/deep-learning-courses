@@ -54,7 +54,30 @@ module.exports = async function handler(req, res) {
             return json(res, 200, { ok: true });
         }
 
-        return json(res, 405, { error: '仅支持 POST/DELETE' });
+        /* 重置已注册学生的密码：{ student_id, password } */
+        if (req.method === 'PATCH') {
+            const body = await getBody(req);
+            const studentId = String(body.student_id || '').trim();
+            const password = String(body.password || '');
+            if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
+                return json(res, 400, { error: '学号格式不正确或为教师账号' });
+            }
+            if (password.length < 6 || password.length > 64) {
+                return json(res, 400, { error: '新密码长度须为 6~64 位' });
+            }
+            const found = await sql`SELECT id FROM users WHERE student_id = ${studentId} AND role <> 'admin' LIMIT 1`;
+            if (!found.rows.length) {
+                return json(res, 404, { error: '未找到该学生账号（未注册学生请自行注册或在上方手动添加）' });
+            }
+            const uid = found.rows[0].id;
+            const hash = await bcrypt.hash(password, 10);
+            await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${uid}`;
+            /* 强制旧会话失效，学生下次用新密码重新登录 */
+            await sql`DELETE FROM sessions WHERE user_id = ${uid}`;
+            return json(res, 200, { ok: true });
+        }
+
+        return json(res, 405, { error: '仅支持 POST/PATCH/DELETE' });
     } catch (e) {
         return json(res, 500, { error: '服务器错误，请稍后重试' });
     }

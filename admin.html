@@ -83,6 +83,7 @@
     </div>
     <div class="panel" id="mgmt">
         <h2>👥 学生管理</h2>
+        <p class="tip">密码说明：未注册学生由本人在登录页「注册」时设置密码；已注册学生可在下方明细表「操作」列点击「重置密码」由教师重置（重置后旧登录状态立即失效）。</p>
         <div class="mgmt-grid">
             <div class="box">
                 <h3>① 手动添加学生账号</h3>
@@ -221,6 +222,27 @@
                     else { r.json().then(function (d) { alert(d.error || '删除失败'); }); }
                 }).catch(function () { alert('网络异常'); });
             });
+            var rstBtn = document.createElement('button');
+            rstBtn.textContent = '重置密码';
+            rstBtn.style.cssText = 'margin-right:8px;background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;padding:5px 11px;border-radius:8px;cursor:pointer;font-size:12.5px;';
+            rstBtn.addEventListener('click', function () {
+                var np = prompt('为学生 ' + u.name + '（' + u.student_id + '）设置新密码（6~64 位）：');
+                if (np === null) return;
+                np = np.trim();
+                if (np.length < 6 || np.length > 64) { alert('密码长度须为 6~64 位'); return; }
+                if (!confirm('确定将 ' + u.name + ' 的密码重置为刚才输入的新密码吗？\n重置后该学生需重新登录。')) return;
+                fetch('/api/admin/users', {
+                    method: 'PATCH', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ student_id: u.student_id, password: np })
+                }).then(function (r) {
+                    return r.json().then(function (d) { return { ok: r.ok, d: d }; });
+                }).then(function (res) {
+                    if (res.ok) alert('密码已重置成功，请告知学生使用新密码登录。');
+                    else alert((res.d && res.d.error) || '重置失败');
+                }).catch(function () { alert('网络异常'); });
+            });
+            tdOp.appendChild(rstBtn);
             tdOp.appendChild(delUser);
             tr.appendChild(tdOp);
             tbody.appendChild(tr);
