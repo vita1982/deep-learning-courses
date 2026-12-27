@@ -42,11 +42,20 @@ module.exports = async function handler(req, res) {
         }
 
         const hash = await bcrypt.hash(password, 10);
-        const { rows } = await sql`
-            INSERT INTO users (student_id, name, password_hash)
-            VALUES (${studentId}, ${rosterRows[0].name}, ${hash})
-            RETURNING id, student_id, name, role`;
-        const userRow = rows[0];
+        let userRow;
+        try {
+            const { rows } = await sql`
+                INSERT INTO users (student_id, name, password_hash)
+                VALUES (${studentId}, ${rosterRows[0].name}, ${hash})
+                RETURNING id, student_id, name, role`;
+            userRow = rows[0];
+        } catch (e) {
+            /* 并发注册撞唯一约束时返回友好提示 */
+            if (String(e.message || '').includes('unique')) {
+                return json(res, 409, { error: '该学号已注册，请直接登录' });
+            }
+            throw e;
+        }
 
         /* 注册成功即自动登录 */
         const token = crypto.randomBytes(32).toString('hex');
