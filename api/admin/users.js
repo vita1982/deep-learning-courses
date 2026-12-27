@@ -34,10 +34,15 @@ module.exports = async function handler(req, res) {
             if (password.length < 6 || password.length > 64) {
                 return json(res, 400, { error: '初始密码长度须为 6~64 位' });
             }
+            let finalTerm = term;
+            if (!finalTerm) {
+                const rr = await sql`SELECT term FROM roster WHERE student_id = ${studentId} LIMIT 1`;
+                if (rr.rows.length && rr.rows[0].term) finalTerm = rr.rows[0].term;
+            }
             const hash = await bcrypt.hash(password, 10);
             try {
                 await sql`INSERT INTO users (student_id, name, password_hash, term)
-                          VALUES (${studentId}, ${name}, ${hash}, ${term})`;
+                          VALUES (${studentId}, ${name}, ${hash}, ${finalTerm})`;
             } catch (e) {
                 if (String(e.message || '').includes('unique')) {
                     return json(res, 409, { error: '该学号已存在' });
@@ -45,10 +50,10 @@ module.exports = async function handler(req, res) {
                 throw e;
             }
             /* 若名册中已有该学号，同步其名册学期，保持两处一致 */
-            if (term) {
-                await sql`UPDATE roster SET term = ${term} WHERE student_id = ${studentId}`;
+            if (finalTerm) {
+                await sql`UPDATE roster SET term = ${finalTerm} WHERE student_id = ${studentId}`;
             }
-            return json(res, 200, { ok: true });
+            return json(res, 200, { ok: true, term: finalTerm });
         }
 
         if (req.method === 'DELETE') {
@@ -62,18 +67,23 @@ module.exports = async function handler(req, res) {
             return json(res, 200, { ok: true });
         }
 
-        /* 重置密码 { student_id, password } 或 单个账号停用/启用 { student_id, disabled } */
+        /* 支持：重置密码 { student_id, password }、停用/启用 { student_id, disabled }、修改年级 { student_id, term } */
         if (req.method === 'PATCH') {
             const body = await getBody(req);
             const studentId = String(body.student_id || '').trim();
             const hasPwd = typeof body.password === 'string' && body.password.length > 0;
             const password = hasPwd ? body.password : '';
             const hasDisabled = typeof body.disabled === 'boolean';
+            const hasTerm = typeof body.term === 'string';
+            const newTerm = hasTerm ? (body.term.trim().slice(0, 32) || null) : null;
             if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
                 return json(res, 400, { error: '学号格式不正确或为教师账号' });
             }
-            if (!hasPwd && !hasDisabled) {
-                return json(res, 400, { error: '请提供新密码或停用状态' });
+            if (hasTerm && (body.term.trim() === '__all__' || body.term.trim() === '__none__')) {
+                return json(res, 400, { error: '学期名称不能为保留字 __all__ 或 __none__' });
+            }
+            if (!hasPwd && !hasDisabled && !hasTerm) {
+                return json(res, 400, { error: '请提供新密码、停用状态或新年级' });
             }
             if (hasPwd && (password.length < 6 || password.length > 64)) {
                 return json(res, 400, { error: '新密码长度须为 6~64 位' });
@@ -85,6 +95,10 @@ module.exports = async function handler(req, res) {
             const uid = found.rows[0].id;
             if (hasDisabled) {
                 await sql`UPDATE users SET disabled = ${body.disabled} WHERE id = ${uid}`;
+            }
+            if (hasTerm) {
+                await sql`UPDATE users SET term = ${newTerm} WHERE id = ${uid}`;
+                await sql`UPDATE roster SET term = ${newTerm} WHERE student_id = ${studentId}`;
             }
             if (hasPwd) {
                 const hash = await bcrypt.hash(password, 10);
