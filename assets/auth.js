@@ -227,6 +227,10 @@
         function closeM() { mask.remove(); }
         cancelB.addEventListener('click', closeM);
         mask.addEventListener('click', function (e) { if (e.target === mask) closeM(); });
+        card.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') closeM();
+            if (e.key === 'Enter' && !okB.disabled) okB.click();
+        });
 
         okB.addEventListener('click', function () {
             errBox.style.display = 'none';
