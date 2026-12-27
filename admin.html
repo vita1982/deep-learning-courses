@@ -600,7 +600,6 @@
             ti.placeholder = '未分组'; ti.value = r.term || '';
             ti.addEventListener('input', function () {
                 impRows[idx].term = this.value;
-                impRows[idx].edited = true;
             });
             tdTerm.appendChild(ti);
             var td = tr.insertCell();
@@ -631,7 +630,11 @@
                 var buf = e.target.result;
                 var wb;
                 if (/\.csv$/i.test(f.name)) {
-                    var txt = new TextDecoder('utf-8').decode(buf).replace(/^﻿/, '');
+                    var txt = new TextDecoder('utf-8').decode(buf);
+                if (txt.indexOf('\uFFFD') >= 0) {
+                    try { txt = new TextDecoder('gbk').decode(buf); } catch (e2) {}
+                }
+                txt = txt.replace(/^\uFEFF/, '');
                     wb = XLSX.read(txt, { type: 'string' });
                 } else {
                     wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
@@ -645,7 +648,7 @@
                     var jn = cells.findIndex(function (c) { return c === '姓名' || c === 'name'; });
                     if (js >= 0 && jn >= 0) {
                         hi = i; ciSid = js; ciName = jn;
-                        ciTerm = cells.findIndex(function (c) { return c === '学期' || c === '所属学期' || c === 'term' || c === '年级'; });
+                        ciTerm = cells.findIndex(function (c) { return c === '学期' || c === '所属学期' || c === 'term' || c === '年级' || c === '年级/学期' || c === '年级 / 学期'; });
                         break;
                     }
                 }
@@ -694,10 +697,10 @@
             if (tv.length > 32) { setMsg(msg, '存在超过 32 字的年级名称，请修改后再导入', false); return; }
             if (tv === '__all__' || tv === '__none__') { setMsg(msg, '年级名称不能为保留字 __all__ 或 __none__', false); return; }
         }
-        var dist = {};
-        valid.forEach(function (v) { var key = v.term || '未分组'; dist[key] = (dist[key] || 0) + 1; });
+        var dist = Object.create(null);
+        valid.forEach(function (v) { var key = v.term || '未指定年级'; dist[key] = (dist[key] || 0) + 1; });
         var distText = Object.keys(dist).map(function (k) { return k + '：' + dist[k] + ' 人'; }).join('，');
-        if (!confirm('将把 ' + valid.length + ' 名学生导入课程名册。\n年级分布：' + distText + '\n\n名册中已存在的学号保留原姓名，并同步上述年级；学生注册后自动继承该年级。确认导入？')) return;
+        if (!confirm('将把 ' + valid.length + ' 名学生导入课程名册。\n年级分布：' + distText + '\n\n说明：\n1. 名册中已存在的学号保留原姓名；填写了年级的会同步更新其年级，年级留空的不会清空其已有年级。\n2. 新导入且年级留空的学生归入「未分组」，注册后自动继承。确认导入？')) return;
         this.disabled = true;
         var btn = this;
         fetch('/api/admin/import', {
