@@ -15,6 +15,8 @@
         'attention': '第06讲 注意力机制及Transformer'
     };
 
+    var currentUser = null;
+
     function api(url, opts) {
         opts = opts || {};
         opts.credentials = 'same-origin';
@@ -30,29 +32,40 @@
     document.documentElement.classList.add('dl-auth-pending');
     var st = document.createElement('style');
     st.textContent = 'html.dl-auth-pending body{visibility:hidden;}'
-        + '.dl-chip-wrap{position:relative;display:inline-block;}'
-        + '.dl-chip-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:140px;background:#fff;border:1px solid #E2E8F0;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.12);padding:6px;display:none;z-index:9999;}'
+        + '.dl-chip-wrap{position:relative;display:inline-block;vertical-align:middle;}'
+        + '.dl-chip-wrap.in-nav{margin-left:14px;}'
+        + '.dl-chip-menu{position:absolute;right:0;top:calc(100% + 8px);min-width:150px;background:#fff;border:1px solid #E2E8F0;border-radius:12px;box-shadow:0 12px 30px rgba(15,23,42,.14);padding:6px;display:none;z-index:9999;}'
         + '.dl-chip-menu.open{display:block;}'
-        + '.dl-chip-menu a,.dl-chip-menu button{display:block;width:100%;box-sizing:border-box;text-align:left;padding:8px 10px;border:none;background:none;font-size:13px;color:#1E293B;border-radius:6px;cursor:pointer;text-decoration:none;}'
+        + '.dl-chip-menu a,.dl-chip-menu button{display:block;width:100%;box-sizing:border-box;text-align:left;padding:9px 12px;border:none;background:none;font-size:13px;color:#1E293B;border-radius:8px;cursor:pointer;text-decoration:none;}'
         + '.dl-chip-menu a:hover,.dl-chip-menu button:hover{background:#EFF6FF;color:#2563EB;}'
-        + '#dl-discuss{margin:48px 0 24px;padding:24px;border:1px solid #E2E8F0;border-radius:14px;background:#fff;}'
-        + '#dl-discuss h2{margin:0 0 6px;font-size:19px;color:#1E293B;}'
-        + '#dl-discuss .dl-readline{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:10px 0 18px;padding:10px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;font-size:13px;color:#475569;}'
+        + '.topbar a.nav-discuss{font-size:13px;font-weight:600;color:#1D4ED8;background:#EFF6FF;padding:3px 11px;border-radius:999px;text-decoration:none;margin-right:2px;}'
+        + '.topbar a.nav-discuss:hover{background:#DBEAFE;}'
+        + '#dl-discuss{margin:56px 0 24px;padding:26px 28px;border:1px solid #E2E8F0;border-radius:16px;background:#fff;box-shadow:0 4px 20px rgba(15,23,42,.04);}'
+        + '#dl-discuss .dl-dhead{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;}'
+        + '#dl-discuss h2{margin:0;font-size:19px;color:#0F172A;}'
+        + '#dl-discuss .dl-dmore{font-size:13px;font-weight:600;color:#1D4ED8;text-decoration:none;background:#EFF6FF;padding:5px 12px;border-radius:999px;}'
+        + '#dl-discuss .dl-dmore:hover{background:#DBEAFE;}'
+        + '#dl-discuss .dl-readline{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 18px;padding:11px 15px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;font-size:13px;color:#475569;}'
         + '#dl-discuss .dl-readline button{padding:5px 14px;border:1px solid #2563EB;background:#fff;color:#2563EB;border-radius:999px;font-size:13px;cursor:pointer;}'
         + '#dl-discuss .dl-readline button.done{border-color:#16A34A;color:#16A34A;background:#F0FDF4;cursor:default;}'
-        + '#dl-discuss .dl-citem{padding:12px 0;border-top:1px dashed #E2E8F0;}'
-        + '#dl-discuss .dl-citem:first-of-type{border-top:none;}'
-        + '#dl-discuss .dl-cmeta{font-size:12px;color:#94A3B8;margin-bottom:4px;}'
-        + '#dl-discuss .dl-cmeta b{color:#2563EB;font-weight:600;}'
-        + '#dl-discuss .dl-cmeta .dl-tbadge{display:inline-block;margin-left:6px;padding:0 6px;font-size:11px;color:#B45309;background:#FEF3C7;border-radius:4px;}'
-        + '#dl-discuss .dl-ctext{font-size:14px;color:#334155;line-height:1.7;white-space:pre-wrap;word-break:break-word;}'
-        + '#dl-discuss textarea{width:100%;box-sizing:border-box;min-height:72px;padding:10px 12px;font-size:14px;border:1px solid #CBD5E1;border-radius:8px;resize:vertical;font-family:inherit;}'
+        + '#dl-discuss .dl-citem{padding:14px 0;border-top:1px dashed #E2E8F0;}'
+        + '#dl-discuss .dl-reps{margin:10px 0 2px 12px;padding-left:14px;border-left:3px solid #E0ECFF;}'
+        + '#dl-discuss .dl-rep{padding:8px 0;border-bottom:1px dashed #F1F5F9;}'
+        + '#dl-discuss .dl-cmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:#94A3B8;margin-bottom:4px;}'
+        + '#dl-discuss .dl-cmeta b{color:#1D4ED8;font-weight:600;font-size:13.5px;}'
+        + '#dl-discuss .dl-cmeta .dl-tbadge{display:inline-block;padding:0 6px;font-size:11px;color:#B45309;background:#FEF3C7;border-radius:4px;}'
+        + '#dl-discuss .dl-cbtn{border:none;background:#F1F5F9;color:#475569;font-size:12px;padding:2px 10px;border-radius:6px;cursor:pointer;margin-left:4px;}'
+        + '#dl-discuss .dl-cbtn:hover{background:#EFF6FF;color:#1D4ED8;}'
+        + '#dl-discuss .dl-ctext{font-size:14px;color:#334155;line-height:1.75;white-space:pre-wrap;word-break:break-word;}'
+        + '#dl-discuss textarea{width:100%;box-sizing:border-box;min-height:76px;padding:10px 12px;font-size:14px;border:1px solid #CBD5E1;border-radius:10px;resize:vertical;font-family:inherit;outline:none;}'
+        + '#dl-discuss textarea:focus{border-color:#2563EB;box-shadow:0 0 0 3px rgba(37,99,235,.1);}'
         + '#dl-discuss .dl-cform-row{display:flex;align-items:center;gap:12px;margin-top:10px;}'
-        + '#dl-discuss .dl-cform-row button{padding:8px 22px;border:none;background:#2563EB;color:#fff;border-radius:8px;font-size:14px;cursor:pointer;}'
+        + '#dl-discuss .dl-cform-row button{padding:8px 22px;border:none;background:#2563EB;color:#fff;border-radius:9px;font-size:14px;font-weight:600;cursor:pointer;}'
         + '#dl-discuss .dl-cform-row button:disabled{background:#94A3B8;cursor:default;}'
         + '#dl-discuss .dl-cerr{font-size:13px;color:#DC2626;}'
         + '#dl-discuss .dl-cempty{font-size:13px;color:#94A3B8;padding:8px 0;}'
-        + '.dl-home-chip{position:fixed;top:14px;right:16px;z-index:9500;}';
+        + '.dl-home-chip{position:fixed;top:14px;right:16px;z-index:9500;}'
+        + '@media(max-width:680px){#dl-discuss{padding:20px 16px;}}';
     document.head.appendChild(st);
 
     api('/api/me').then(function (r) {
@@ -64,10 +77,12 @@
         return r.json();
     }).then(function (data) {
         if (!data || !data.user) return;
+        currentUser = data.user;
         document.documentElement.classList.remove('dl-auth-pending');
-        injectChip(data.user);
+        injectChip(currentUser);
         var m = path.match(/^\/courses\/([a-z0-9-]+)\/(index\.html?)?$/);
         if (m && CHAPTER_NAMES[m[1]]) {
+            injectTopbarDiscuss();
             startHeartbeat(m[1]);
             buildDiscuss(m[1]);
         }
@@ -76,13 +91,22 @@
         document.documentElement.classList.remove('dl-auth-pending');
     });
 
+    function fmtTime(iso) {
+        try {
+            var d = new Date(iso);
+            var p = function (n) { return (n < 10 ? '0' : '') + n; };
+            return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
+                + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+        } catch (e) { return ''; }
+    }
+
     /* ---------- 顶栏用户徽章 ---------- */
     function injectChip(user) {
         var wrap = document.createElement('span');
         wrap.className = 'dl-chip-wrap';
         var chip = document.createElement('span');
         chip.className = 'pill';
-        chip.style.cursor = 'pointer';
+        chip.style.cssText = 'cursor:pointer;display:inline-block;font-size:12.5px;font-weight:600;color:#1D4ED8;background:#EFF6FF;border:1px solid #BFDBFE;border-radius:999px;padding:4px 12px;white-space:nowrap;';
         chip.textContent = '👤 ' + user.name + ' ▾';
         var menu = document.createElement('span');
         menu.className = 'dl-chip-menu';
@@ -92,6 +116,10 @@
             a.textContent = '📊 教师看板';
             menu.appendChild(a);
         }
+        var fd = document.createElement('a');
+        fd.href = '/discuss.html';
+        fd.textContent = '💬 课程讨论区';
+        menu.appendChild(fd);
         var out = document.createElement('button');
         out.type = 'button';
         out.textContent = '🚪 退出登录';
@@ -110,12 +138,34 @@
         wrap.appendChild(menu);
 
         var topbar = document.querySelector('.topbar-inner');
+        var navlinks = document.querySelector('.nav-links');
         if (topbar) {
             topbar.appendChild(wrap);
+        } else if (navlinks) {
+            wrap.classList.add('in-nav');
+            navlinks.appendChild(wrap);
         } else {
             wrap.classList.add('dl-home-chip');
             document.body.appendChild(wrap);
         }
+    }
+
+    /* ---------- 章节页顶栏加入讨论区入口 ---------- */
+    function injectTopbarDiscuss() {
+        var inner = document.querySelector('.topbar-inner');
+        if (!inner || inner.querySelector('.nav-discuss')) return;
+        var a = document.createElement('a');
+        a.className = 'nav-discuss';
+        a.href = '../../discuss.html?board=' + encodeURIComponent(getChapterKey() || '');
+        a.textContent = '💬 讨论区';
+        var spacer = inner.querySelector('.spacer');
+        if (spacer) spacer.insertAdjacentElement('afterend', a);
+        else inner.appendChild(a);
+    }
+
+    function getChapterKey() {
+        var m = location.pathname.match(/^\/courses\/([a-z0-9-]+)\//);
+        return m ? m[1] : '';
     }
 
     /* ---------- 学习时长心跳（30 秒一次，页面隐藏时暂停） ---------- */
@@ -126,16 +176,24 @@
         }, 30000);
     }
 
-    /* ---------- 章节页：学习状态 + 讨论区 ---------- */
+    /* ---------- 章节页：学习状态 + 本章讨论（与全站讨论区数据互通） ---------- */
     function buildDiscuss(chapter) {
         var host = document.querySelector('.page');
         if (!host) return;
         var sec = document.createElement('section');
         sec.id = 'dl-discuss';
 
+        var dhead = document.createElement('div');
+        dhead.className = 'dl-dhead';
         var h2 = document.createElement('h2');
         h2.textContent = '💬 本章学习打卡与讨论';
-        sec.appendChild(h2);
+        var more = document.createElement('a');
+        more.className = 'dl-dmore';
+        more.href = '../../discuss.html?board=' + encodeURIComponent(chapter);
+        more.textContent = '进入全站讨论区 →';
+        dhead.appendChild(h2);
+        dhead.appendChild(more);
+        sec.appendChild(dhead);
 
         var readline = document.createElement('div');
         readline.className = 'dl-readline';
@@ -178,9 +236,10 @@
         sec.appendChild(listBox);
 
         var form = document.createElement('div');
+        form.style.marginTop = '16px';
         var ta = document.createElement('textarea');
-        ta.maxLength = 500;
-        ta.placeholder = '对本章内容有疑问或想法？在这里留言，老师会在后台查看（500 字以内）…';
+        ta.maxLength = 1000;
+        ta.placeholder = '对本章内容有疑问或心得？在这里留言（也可点击上方进入全站讨论区按板块交流）…';
         var row = document.createElement('div');
         row.className = 'dl-cform-row';
         var submit = document.createElement('button');
@@ -196,44 +255,62 @@
 
         host.appendChild(sec);
 
-        function fmtTime(iso) {
-            try {
-                var d = new Date(iso);
-                var p = function (n) { return (n < 10 ? '0' : '') + n; };
-                return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate())
-                    + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
-            } catch (e) { return ''; }
+        function el(tag, cls, text) {
+            var e = document.createElement(tag);
+            if (cls) e.className = cls;
+            if (text !== undefined) e.textContent = text;
+            return e;
+        }
+
+        function delComment(id) {
+            if (!confirm('确定删除这条内容吗？')) return;
+            api('/api/comments', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id }) })
+                .then(function (r) { if (r.ok) loadList(); else alert('删除失败'); })
+                .catch(function () { alert('网络异常'); });
+        }
+
+        function makeMeta(item, isTopic) {
+            var meta = el('div', 'dl-cmeta');
+            meta.appendChild(el('b', '', item.author || '同学'));
+            if (item.author_role === 'admin') meta.appendChild(el('span', 'dl-tbadge', '教师'));
+            meta.appendChild(el('span', '', '· ' + fmtTime(item.created_at)));
+            if (item.pinned) meta.appendChild(el('span', 'dl-tbadge', '📌 置顶'));
+            if (currentUser && (currentUser.role === 'admin' || item.mine)) {
+                var db = el('button', 'dl-cbtn', '删除');
+                db.type = 'button';
+                db.addEventListener('click', function () { delComment(item.id); });
+                meta.appendChild(db);
+            }
+            return meta;
         }
 
         function renderList(comments) {
             listBox.innerHTML = '';
             if (!comments.length) {
-                var empty = document.createElement('div');
-                empty.className = 'dl-cempty';
-                empty.textContent = '还没有留言，来说两句吧～';
-                listBox.appendChild(empty);
+                listBox.appendChild(el('div', 'dl-cempty', '还没有留言，来说两句吧～'));
                 return;
             }
-            comments.forEach(function (c) {
-                var item = document.createElement('div');
-                item.className = 'dl-citem';
-                var meta = document.createElement('div');
-                meta.className = 'dl-cmeta';
-                var b = document.createElement('b');
-                b.textContent = c.author || '同学';
-                meta.appendChild(b);
-                if (c.author_role === 'admin') {
-                    var tb = document.createElement('span');
-                    tb.className = 'dl-tbadge';
-                    tb.textContent = '教师';
-                    meta.appendChild(tb);
+            /* 与全站讨论区一致：最新置顶在前，展示最近 30 条主题 */
+            comments.slice(0, 30).forEach(function (c) {
+                var item = el('div', 'dl-citem');
+                item.appendChild(makeMeta(c, true));
+                if (c.title) {
+                    var tt = el('div', '', c.title);
+                    tt.style.cssText = 'font-weight:700;font-size:15px;color:#0F172A;margin:2px 0 4px;';
+                    item.appendChild(tt);
                 }
-                meta.appendChild(document.createTextNode(' · ' + fmtTime(c.created_at)));
-                var text = document.createElement('div');
-                text.className = 'dl-ctext';
-                text.textContent = c.content;
-                item.appendChild(meta);
-                item.appendChild(text);
+                item.appendChild(el('div', 'dl-ctext', c.content));
+
+                if (c.replies && c.replies.length) {
+                    var rb = el('div', 'dl-reps');
+                    c.replies.forEach(function (r) {
+                        var ri = el('div', 'dl-rep');
+                        ri.appendChild(makeMeta(r, false));
+                        ri.appendChild(el('div', 'dl-ctext', r.content));
+                        rb.appendChild(ri);
+                    });
+                    item.appendChild(rb);
+                }
                 listBox.appendChild(item);
             });
         }

@@ -15,7 +15,7 @@ module.exports = async function handler(req, res) {
             SELECT user_id, chapter, seconds, completed, updated_at
             FROM progress`;
         const comments = await sql`
-            SELECT c.id, c.chapter, c.content, c.created_at, u.name AS author
+            SELECT c.id, c.chapter, c.content, c.created_at, c.parent_id, c.pinned, u.name AS author
             FROM comments c JOIN users u ON u.id = c.user_id
             ORDER BY c.created_at DESC
             LIMIT 200`;

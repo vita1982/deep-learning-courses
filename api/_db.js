@@ -3,6 +3,7 @@ const { sql } = require('@vercel/postgres');
 const bcrypt = require('bcryptjs');
 
 const CHAPTERS = ['intro', 'dl-basics', 'dnn', 'cnn', 'rnn', 'attention'];
+const BOARDS = ['general'].concat(CHAPTERS);
 
 let initPromise = null;
 
@@ -41,6 +42,11 @@ async function init() {
         name TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
+    /* 讨论区扩展字段：主题标题、楼中楼回复父帖、置顶（旧数据默认 NULL/FALSE，完全兼容） */
+    await sql`ALTER TABLE comments ADD COLUMN IF NOT EXISTS title TEXT`;
+    await sql`ALTER TABLE comments ADD COLUMN IF NOT EXISTS parent_id INTEGER REFERENCES comments(id) ON DELETE CASCADE`;
+    await sql`ALTER TABLE comments ADD COLUMN IF NOT EXISTS pinned BOOLEAN NOT NULL DEFAULT FALSE`;
+    await sql`CREATE INDEX IF NOT EXISTS idx_comments_parent ON comments (parent_id, created_at)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_comments_chapter ON comments (chapter, created_at)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at)`;
     /* 教师账号：以 ADMIN_PASSWORD 环境变量为准，不存在则创建、不一致则同步 */
@@ -118,6 +124,6 @@ function json(res, status, obj) {
 }
 
 module.exports = {
-    sql, CHAPTERS, ensureDb, getBody,
+    sql, CHAPTERS, BOARDS, ensureDb, getBody,
     setSessionCookie, clearSessionCookie, getTokenFromReq, getSessionUser, json
 };
