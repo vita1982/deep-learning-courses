@@ -190,10 +190,10 @@
     }
 
     function refreshTermBar() {
-        var set = {};
-        (lastData.users || []).forEach(function (u) { if (u.role !== 'admin' && termOf(u)) set[termOf(u)] = true; });
-        (lastData.roster || []).forEach(function (r) { if (termOf(r)) set[termOf(r)] = true; });
-        var terms = Object.keys(set).sort();
+        var set = new Set();
+        (lastData.users || []).forEach(function (u) { if (u.role !== 'admin' && termOf(u)) set.add(termOf(u)); });
+        (lastData.roster || []).forEach(function (r) { if (termOf(r)) set.add(termOf(r)); });
+        var terms = Array.from(set).sort();
         if (selectedTerm !== '__all__' && selectedTerm !== '__none__' && terms.indexOf(selectedTerm) < 0) {
             selectedTerm = '__all__';
         }
@@ -226,14 +226,17 @@
         if (lastData) { refreshTermBar(); render(lastData); }
     });
 
+    var batchBusy = false;
     function termBatchPost(body) {
+        if (batchBusy) return Promise.resolve(null);
+        batchBusy = true;
         return fetch('/api/admin/terms', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(body)
         }).then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, d: d }; });
-        });
+        }).then(function (res) { batchBusy = false; return res; }, function (err) { batchBusy = false; throw err; });
     }
 
     document.getElementById('term-deactivate-btn').addEventListener('click', function () {
@@ -241,8 +244,9 @@
         var t = selectedTerm === '__none__' ? '' : selectedTerm;
         if (!confirm('确定一键停用「' + selectedLabel() + '」分组下的全部已注册学生账号吗？\n\n停用后：\n1. 这些学生立即退出登录且无法再登录；\n2. 学习进度、名册和留言全部保留；\n3. 以后可随时点击「恢复启用本组账号」恢复。')) return;
         termBatchPost({ action: 'deactivate', term: t }).then(function (res) {
+            if (!res) return;
             if (!res.ok) { alert(res.d.error || '操作失败'); return; }
-            alert('已停用该组 ' + res.d.affected + ' 个学生账号。');
+            alert('本次新停用 ' + res.d.affected + ' 个学生账号（已停用的账号不会重复计入）。');
             loadData();
         }).catch(function () { alert('网络异常'); });
     });
@@ -252,8 +256,9 @@
         var t = selectedTerm === '__none__' ? '' : selectedTerm;
         if (!confirm('确定恢复启用「' + selectedLabel() + '」分组下的学生账号吗？（恢复后学生可用原密码正常登录）')) return;
         termBatchPost({ action: 'restore', term: t }).then(function (res) {
+            if (!res) return;
             if (!res.ok) { alert(res.d.error || '操作失败'); return; }
-            alert('已恢复该组 ' + res.d.affected + ' 个学生账号。');
+            alert('本次新恢复 ' + res.d.affected + ' 个学生账号。');
             loadData();
         }).catch(function () { alert('网络异常'); });
     });
@@ -265,7 +270,9 @@
         if (np === null) return;
         var newT = np.trim();
         if (newT.length > 32) { alert('学期名称不超过 32 字'); return; }
+        if (newT === '__all__' || newT === '__none__') { alert('学期名称不能为保留字 __all__ 或 __none__'); return; }
         termBatchPost({ action: 'assign_term', from_term: fromT, new_term: newT }).then(function (res) {
+            if (!res) return;
             if (!res.ok) { alert(res.d.error || '操作失败'); return; }
             selectedTerm = newT || '__none__';
             alert('调整完成：已更新 ' + res.d.users_updated + ' 个已注册账号、' + res.d.roster_updated + ' 条名册记录。');
@@ -442,7 +449,7 @@
             delR.style.float = 'none';
             delR.textContent = '移出名册';
             delR.addEventListener('click', function () {
-                if (!confirm('确定把 ' + r.student_id + '（' + r.name + '）移出名册吗？')) return;
+                if (!confirm('确定把 ' + r.student_id + '（' + r.name + '）移出名册吗？\n（仅移出可注册白名单；若该生已注册账号，不影响其登录状态。）')) return;
                 fetch('/api/admin/import', {
                     method: 'DELETE', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
@@ -669,7 +676,7 @@
             var d = res.d;
             var text = '✓ 新增 ' + d.added_count + ' 人';
             if (d.skipped_count) text += '，名册已存在 ' + d.skipped_count + ' 人';
-            if (d.term_synced_count) text += '，已同步学期 ' + d.term_synced_count + ' 人';
+            if (d.term_synced_count) text += '，更新已有名册学期 ' + d.term_synced_count + ' 条';
             if (d.invalid_count) text += '，格式无效 ' + d.invalid_count + ' 人';
             setMsg(msg, text + '，即将刷新…', true);
             setTimeout(function () { location.reload(); }, 2000);

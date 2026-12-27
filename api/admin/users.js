@@ -22,6 +22,9 @@ module.exports = async function handler(req, res) {
             const name = String(body.name || '').trim();
             const password = String(body.password || '');
             const term = String(body.term || '').trim().slice(0, 32) || null;
+            if (term === '__all__' || term === '__none__') {
+                return json(res, 400, { error: '学期名称不能为保留字 __all__ 或 __none__' });
+            }
             if (!SID_RE.test(studentId) || studentId.toLowerCase() === 'admin') {
                 return json(res, 400, { error: '学号格式不正确（2~32 位字母、数字、下划线或连字符）' });
             }
@@ -40,6 +43,10 @@ module.exports = async function handler(req, res) {
                     return json(res, 409, { error: '该学号已存在' });
                 }
                 throw e;
+            }
+            /* 若名册中已有该学号，同步其名册学期，保持两处一致 */
+            if (term) {
+                await sql`UPDATE roster SET term = ${term} WHERE student_id = ${studentId}`;
             }
             return json(res, 200, { ok: true });
         }

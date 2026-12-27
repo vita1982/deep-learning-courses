@@ -24,6 +24,9 @@ module.exports = async function handler(req, res) {
 
         const body = await getBody(req);
         const batchTerm = String(body.term || '').trim().slice(0, 32);
+        if (batchTerm === '__all__' || batchTerm === '__none__') {
+            return json(res, 400, { error: '学期名称不能为保留字 __all__ 或 __none__' });
+        }
         const students = Array.isArray(body.students) ? body.students : [];
         if (!students.length) return json(res, 400, { error: '没有可导入的学生' });
         if (students.length > 500) return json(res, 400, { error: '单次最多导入 500 人' });
@@ -45,6 +48,10 @@ module.exports = async function handler(req, res) {
             }
             seen.add(sid.toLowerCase());
             const rowTerm = String((s && s.term) || batchTerm || '').trim().slice(0, 32);
+            if (rowTerm === '__all__' || rowTerm === '__none__') {
+                invalid.push({ student_id: sid, name, reason: '学期名含保留字' });
+                continue;
+            }
             valid.push({ sid, name, term: rowTerm });
         }
         if (!valid.length) {
@@ -67,8 +74,8 @@ module.exports = async function handler(req, res) {
             }
             /* 指定了学期时，同步更新已存在名册/账号的学期分组（不改动学生姓名） */
             if (termVal) {
-                const rUp = await sql`UPDATE roster SET term = ${termVal} WHERE student_id = ${v.sid}`;
-                await sql`UPDATE users SET term = ${termVal} WHERE student_id = ${v.sid} AND role <> 'admin'`;
+                const rUp = await sql`UPDATE roster SET term = ${termVal} WHERE student_id = ${v.sid} AND COALESCE(term, '') <> ${termVal}`;
+                await sql`UPDATE users SET term = ${termVal} WHERE student_id = ${v.sid} AND role <> 'admin' AND COALESCE(term, '') <> ${termVal}`;
                 termSynced += rUp.rowCount || 0;
             }
         }
