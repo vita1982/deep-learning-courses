@@ -11,6 +11,7 @@ function cleanText(v) {
 }
 
 module.exports = async function handler(req, res) {
+    res.setHeader('Cache-Control', 'no-store');
     try {
         const user = await getSessionUser(req);
         if (!user) return json(res, 401, { error: '请先登录后再参与讨论' });
@@ -24,21 +25,31 @@ module.exports = async function handler(req, res) {
                 return json(res, 400, { error: '讨论板块参数不正确' });
             }
 
+            const PAGE_SIZE = 50;
+            let offset = parseInt(q.offset, 10);
+            if (!Number.isFinite(offset) || offset < 0) offset = 0;
+            if (offset > 10000) offset = 10000;
+
             const tops = await sql`
                 SELECT c.id, c.title, c.content, c.pinned, c.created_at, c.user_id,
                        u.name AS author, u.role AS author_role
                 FROM comments c JOIN users u ON u.id = c.user_id
                 WHERE c.chapter = ${key} AND c.parent_id IS NULL
                 ORDER BY c.pinned DESC, c.created_at DESC
-                LIMIT 100`;
+                LIMIT ${PAGE_SIZE} OFFSET ${offset}`;
 
-            const reps = await sql`
-                SELECT c.id, c.parent_id, c.content, c.created_at, c.user_id,
-                       u.name AS author, u.role AS author_role
-                FROM comments c JOIN users u ON u.id = c.user_id
-                WHERE c.chapter = ${key} AND c.parent_id IS NOT NULL
-                ORDER BY c.created_at ASC
-                LIMIT 5000`;
+            const hasMore = tops.rows.length === PAGE_SIZE;
+            const topIds = tops.rows.map(t => t.id);
+            let reps = { rows: [] };
+            if (topIds.length > 0) {
+                reps = await sql`
+                    SELECT c.id, c.parent_id, c.content, c.created_at, c.user_id,
+                           u.name AS author, u.role AS author_role
+                    FROM comments c JOIN users u ON u.id = c.user_id
+                    WHERE c.parent_id = ANY(${topIds})
+                    ORDER BY c.created_at ASC
+                    LIMIT 10000`;
+            }
 
             const replyMap = {};
             for (const r of reps.rows) {
@@ -77,7 +88,7 @@ module.exports = async function handler(req, res) {
                 if (BOARDS.includes(r.chapter)) counts[r.chapter] = Number(r.n) || 0;
             }
 
-            return json(res, 200, { board: key, comments, counts, is_admin: isAdmin, user_id: user.id });
+            return json(res, 200, { board: key, comments, counts, has_more: hasMore, offset: offset, is_admin: isAdmin, user_id: user.id });
         }
 
         if (req.method === 'POST') {
@@ -139,7 +150,8 @@ module.exports = async function handler(req, res) {
             const body = await getBody(req);
             const id = parseInt(body.id, 10);
             if (!Number.isFinite(id)) return json(res, 400, { error: '参数不正确' });
-            await sql`UPDATE comments SET pinned = ${body.pinned === true} WHERE id = ${id} AND parent_id IS NULL`;
+            const up = await sql`UPDATE comments SET pinned = ${body.pinned === true} WHERE id = ${id} AND parent_id IS NULL`;
+            if (!up.rowCount) return json(res, 404, { error: '帖子不存在' });
             return json(res, 200, { ok: true });
         }
 

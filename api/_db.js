@@ -69,7 +69,9 @@ async function init() {
 }
 
 function ensureDb() {
-    if (!initPromise) initPromise = init();
+    if (!initPromise) {
+        initPromise = init().catch(function (e) { initPromise = null; throw e; });
+    }
     return initPromise;
 }
 

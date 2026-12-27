@@ -146,6 +146,12 @@
             navlinks.appendChild(wrap);
         } else {
             wrap.classList.add('dl-home-chip');
+            if (/\/slides\.html$/.test(path)) {
+                wrap.style.opacity = '.35';
+                wrap.style.transition = 'opacity .2s';
+                wrap.addEventListener('mouseenter', function () { wrap.style.opacity = '1'; });
+                wrap.addEventListener('mouseleave', function () { wrap.style.opacity = '.35'; });
+            }
             document.body.appendChild(wrap);
         }
     }
@@ -262,14 +268,17 @@
             return e;
         }
 
-        function delComment(id) {
-            if (!confirm('确定删除这条内容吗？')) return;
+        function delComment(id, replyCount) {
+            var tip = replyCount > 0
+                ? ('确定删除这条主题吗？其下的 ' + replyCount + ' 条回复也会一并删除。')
+                : '确定删除这条内容吗？';
+            if (!confirm(tip)) return;
             api('/api/comments', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: id }) })
                 .then(function (r) { if (r.ok) loadList(); else alert('删除失败'); })
                 .catch(function () { alert('网络异常'); });
         }
 
-        function makeMeta(item, isTopic) {
+        function makeMeta(item, replyCount) {
             var meta = el('div', 'dl-cmeta');
             meta.appendChild(el('b', '', item.author || '同学'));
             if (item.author_role === 'admin') meta.appendChild(el('span', 'dl-tbadge', '教师'));
@@ -278,7 +287,7 @@
             if (currentUser && (currentUser.role === 'admin' || item.mine)) {
                 var db = el('button', 'dl-cbtn', '删除');
                 db.type = 'button';
-                db.addEventListener('click', function () { delComment(item.id); });
+                db.addEventListener('click', function () { delComment(item.id, replyCount || 0); });
                 meta.appendChild(db);
             }
             return meta;
@@ -293,7 +302,7 @@
             /* 与全站讨论区一致：最新置顶在前，展示最近 30 条主题 */
             comments.slice(0, 30).forEach(function (c) {
                 var item = el('div', 'dl-citem');
-                item.appendChild(makeMeta(c, true));
+                item.appendChild(makeMeta(c, (c.replies || []).length));
                 if (c.title) {
                     var tt = el('div', '', c.title);
                     tt.style.cssText = 'font-weight:700;font-size:15px;color:#0F172A;margin:2px 0 4px;';
@@ -305,7 +314,7 @@
                     var rb = el('div', 'dl-reps');
                     c.replies.forEach(function (r) {
                         var ri = el('div', 'dl-rep');
-                        ri.appendChild(makeMeta(r, false));
+                        ri.appendChild(makeMeta(r, 0));
                         ri.appendChild(el('div', 'dl-ctext', r.content));
                         rb.appendChild(ri);
                     });

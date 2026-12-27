@@ -15,14 +15,16 @@ module.exports = async function handler(req, res) {
             SELECT user_id, chapter, seconds, completed, updated_at
             FROM progress`;
         const comments = await sql`
-            SELECT c.id, c.chapter, c.content, c.created_at, c.parent_id, c.pinned, u.name AS author
+            SELECT c.id, c.chapter, c.title, c.content, c.created_at, c.parent_id, c.pinned, u.name AS author
             FROM comments c JOIN users u ON u.id = c.user_id
             ORDER BY c.created_at DESC
             LIMIT 200`;
         const roster = await sql`
             SELECT student_id, name, created_at FROM roster ORDER BY created_at ASC`;
 
+        const ct = await sql`SELECT COUNT(*)::int AS n FROM comments`;
         return json(res, 200, {
+            comment_total: (ct.rows[0] && Number(ct.rows[0].n)) || 0,
             users: users.rows,
             progress: progress.rows,
             comments: comments.rows,

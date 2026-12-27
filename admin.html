@@ -151,7 +151,7 @@
         cards.className = 'cards';
         [['课程名册', (data.roster || []).length + ' 人'], ['注册学生', students.length],
          ['累计学习时长', Math.round(totalSec / 60) + ' 分钟'],
-         ['章节完成人次', doneCnt], ['留言总数', data.comments.length]].forEach(function (c) {
+         ['章节完成人次', doneCnt], ['留言总数', (typeof data.comment_total === 'number' ? data.comment_total : data.comments.length)]].forEach(function (c) {
             var el = document.createElement('div');
             el.className = 'card';
             var num = document.createElement('div'); num.className = 'num'; num.textContent = c[1];
@@ -285,18 +285,28 @@
         data.comments.forEach(function (c) {
             var item = document.createElement('div');
             item.className = 'citem';
+            item.setAttribute('data-cid', String(c.id));
+            if (c.parent_id) item.setAttribute('data-pid', String(c.parent_id));
             var del = document.createElement('button');
             del.className = 'del';
             del.textContent = '删除';
             del.addEventListener('click', function () {
-                if (!confirm('确定删除这条留言吗？')) return;
+                var tip = c.parent_id
+                    ? '确定删除这条回复吗？'
+                    : '确定删除这条主题帖/留言吗？若其下有回复，所有回复也会一并删除。';
+                if (!confirm(tip)) return;
                 fetch('/api/comments', {
                     method: 'DELETE', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ id: c.id })
                 }).then(function (r) {
-                    if (r.ok) item.remove();
-                    else alert('删除失败');
+                    if (r.ok) {
+                        item.remove();
+                        var kids = app.querySelectorAll('.citem[data-pid="' + c.id + '"]');
+                        for (var k = 0; k < kids.length; k++) kids[k].remove();
+                    } else {
+                        r.json().then(function (d) { alert((d && d.error) || '删除失败'); }).catch(function () { alert('删除失败'); });
+                    }
                 }).catch(function () { alert('网络异常'); });
             });
             var meta = document.createElement('div');
@@ -309,12 +319,25 @@
             ch.textContent = '[' + (chNames[c.chapter] || c.chapter) + ']' + (c.pinned ? ' 📌置顶' : '') + (c.parent_id ? ' ↪回复' : '');
             meta.appendChild(ch);
             meta.appendChild(document.createTextNode(' ' + fmtDate(c.created_at)));
+            item.appendChild(del);
+            item.appendChild(meta);
+            if (c.title) {
+                var tt = document.createElement('div');
+                tt.style.cssText = 'font-weight:700;font-size:14px;color:#0F172A;margin:4px 0 2px;';
+                tt.textContent = c.title;
+                item.appendChild(tt);
+            }
             var text = document.createElement('div');
             text.className = 'ctext';
             text.textContent = c.content;
-            item.appendChild(del);
-            item.appendChild(meta);
             item.appendChild(text);
+            var go = document.createElement('a');
+            go.href = 'discuss.html?board=' + encodeURIComponent(c.chapter);
+            go.target = '_blank';
+            go.rel = 'noopener';
+            go.textContent = '前往对应板块查看 →';
+            go.style.cssText = 'display:inline-block;margin-top:6px;font-size:12px;color:#1D4ED8;text-decoration:none;';
+            item.appendChild(go);
             app.appendChild(item);
         });
     }

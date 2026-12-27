@@ -19,7 +19,12 @@
             var input = g.querySelector('#dl-gate-input');
             input.focus();
             function tryUnlock() {
-                if (!window.crypto || !crypto.subtle) return;
+                if (!window.crypto || !crypto.subtle) {
+                    var er = g.querySelector('#dl-gate-err');
+                    er.textContent = '当前浏览器不支持安全校验，请换用 Chrome / Edge 访问';
+                    er.style.display = 'block';
+                    return;
+                }
                 crypto.subtle.digest('SHA-256', new TextEncoder().encode(input.value)).then(function (buf) {
                     var hex = Array.prototype.map.call(new Uint8Array(buf), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
                     if (hex === '73634a650a686aed3b525c5cf4c80cbd01f2ea795763bd37541f17eb707c144b') {
@@ -149,6 +154,11 @@
         .empty .ic { font-size: 38px; margin-bottom: 10px; }
         .empty .tt { font-size: 15.5px; color: var(--ink2); font-weight: 600; margin-bottom: 4px; }
         .empty .ss { font-size: 13px; }
+        .more-wrap { text-align: center; margin: 6px 0 18px; }
+        .more-wrap .btn-primary { background: #fff; color: var(--brand); border: 1px solid #BFDBFE; box-shadow: none; }
+        .empty a, .auth-link { color: #2563EB; font-weight: 600; text-decoration: none; }
+        html.dl-dark { filter: invert(1) hue-rotate(180deg); background: #0F172A; }
+        html.dl-dark .logo-mark { filter: invert(1) hue-rotate(180deg); }
 
         .site-footer { background: #0B1530; color: #94A3B8; text-align: center; padding: 24px; font-size: 13px; }
 
@@ -219,6 +229,7 @@
     </section>
 
     <div id="topic-list"><div class="empty"><div class="ic">⏳</div><div class="tt">正在加载讨论…</div></div></div>
+    <div class="more-wrap" id="more-wrap"></div>
 </div>
 
 <footer class="site-footer">深度学习课程站 · 中国传媒大学 · 基于《动手学深度学习》</footer>
@@ -240,6 +251,8 @@
     var currentCounts = {};
     var isAdmin = false;
     var kw = '';
+    var hasMore = false;
+    var reqSeq = 0;
 
     var tabsBox = document.getElementById('board-tabs');
     var descBox = document.getElementById('board-desc');
@@ -252,6 +265,7 @@
     var pinWrap = document.getElementById('pin-wrap');
     var pinChk = document.getElementById('post-pin');
     var kwInput = document.getElementById('kw-input');
+    var moreWrap = document.getElementById('more-wrap');
 
     var params = new URLSearchParams(location.search);
     var initB = params.get('board');
@@ -305,24 +319,69 @@
         try { history.replaceState(null, '', 'discuss.html?board=' + encodeURIComponent(currentBoard)); } catch (e) {}
     }
 
-    function loadBoard() {
-        api('/api/comments?board=' + encodeURIComponent(currentBoard))
+    function isMainHost() {
+        var h = location.hostname;
+        return /(^|\.)cucdl\.com$/.test(h) || /\.vercel\.app$/.test(h);
+    }
+
+    function setComposerEnabled(on) {
+        postBtn.disabled = !on;
+        contentInput.disabled = !on;
+        titleInput.disabled = !on;
+    }
+
+    function renderMoreBtn() {
+        moreWrap.innerHTML = '';
+        if (!hasMore || kw) return;
+        var b = el('button', 'btn-primary', '加载更多讨论 ↓');
+        b.type = 'button';
+        b.addEventListener('click', function () { loadBoard(true); });
+        moreWrap.appendChild(b);
+    }
+
+    function showInfoState(icon, title, subText, linkText, linkHref) {
+        listBox.innerHTML = '';
+        moreWrap.innerHTML = '';
+        var em = el('div', 'empty');
+        em.appendChild(el('div', 'ic', icon));
+        em.appendChild(el('div', 'tt', title));
+        var ss = el('div', 'ss');
+        if (subText) ss.appendChild(document.createTextNode(subText + ' '));
+        if (linkText && linkHref) {
+            var a = el('a', 'auth-link', linkText);
+            a.href = linkHref;
+            ss.appendChild(a);
+        } else if (linkText) {
+            var a2 = el('a', 'auth-link', linkText);
+            a2.href = 'javascript:void(0)';
+            a2.addEventListener('click', function () { loadBoard(false); });
+            ss.appendChild(a2);
+        }
+        em.appendChild(ss);
+        listBox.appendChild(em);
+    }
+
+    function loadBoard(append) {
+        var seq = ++reqSeq;
+        var reqBoard = currentBoard;
+        var off = append ? currentComments.length : 0;
+        api('/api/comments?board=' + encodeURIComponent(reqBoard) + '&offset=' + off)
             .then(function (r) {
-                if (r.status === 401) {
-                    listBox.innerHTML = '';
-                    var em = el('div', 'empty');
-                    em.appendChild(el('div', 'ic', '🔒'));
-                    em.appendChild(el('div', 'tt', '登录后即可查看与参与讨论'));
-                    em.appendChild(el('div', 'ss', '请刷新页面或前往登录页登录'));
-                    listBox.appendChild(em);
-                    return null;
-                }
+                if (r.status === 401) return { auth: false };
                 if (!r.ok) throw new Error('load failed');
                 return r.json();
             })
             .then(function (data) {
+                if (seq !== reqSeq || reqBoard !== currentBoard) return;
+                if (data && data.auth === false) {
+                    setComposerEnabled(false);
+                    showInfoState('🔒', '登录后即可查看与参与讨论', '当前会话已过期或尚未登录。', '点击此处前往登录页 →', '/login.html?next=' + encodeURIComponent('/discuss.html'));
+                    return;
+                }
                 if (!data) return;
-                currentComments = data.comments || [];
+                setComposerEnabled(true);
+                currentComments = append ? currentComments.concat(data.comments || []) : (data.comments || []);
+                hasMore = !!data.has_more;
                 currentCounts = data.counts || {};
                 isAdmin = !!data.is_admin;
                 pinWrap.style.display = isAdmin ? 'inline-flex' : 'none';
@@ -330,12 +389,13 @@
                 renderTopics();
             })
             .catch(function () {
-                listBox.innerHTML = '';
-                var em = el('div', 'empty');
-                em.appendChild(el('div', 'ic', '⚠️'));
-                em.appendChild(el('div', 'tt', '讨论数据加载失败'));
-                em.appendChild(el('div', 'ss', '请稍后刷新重试'));
-                listBox.appendChild(em);
+                if (seq !== reqSeq) return;
+                if (!isMainHost()) {
+                    setComposerEnabled(false);
+                    showInfoState('💬', '讨论区在主站开放使用', '当前为静态镜像页，实时讨论请访问课程主站（cucdl.com）。', '前往主站讨论区 →', 'https://www.cucdl.com/discuss.html');
+                } else {
+                    showInfoState('⚠️', '讨论数据加载失败', '请稍后刷新重试。', '点此重新加载', '');
+                }
             });
     }
 
@@ -405,6 +465,7 @@
             em.appendChild(el('div', 'tt', kw ? '没有找到匹配的讨论' : '这个板块还没有讨论帖'));
             em.appendChild(el('div', 'ss', kw ? '换个关键词试试' : '来发第一帖，提出你的问题或分享学习心得吧！'));
             listBox.appendChild(em);
+            renderMoreBtn();
             return;
         }
 
@@ -477,6 +538,7 @@
             card.appendChild(rbox);
             listBox.appendChild(card);
         });
+        renderMoreBtn();
     }
 
     contentInput.addEventListener('input', function () {
