@@ -83,7 +83,7 @@
         var chip = document.createElement('span');
         chip.className = 'pill';
         chip.style.cursor = 'pointer';
-        chip.textContent = '👤 ' + user.name + (user.role === 'admin' ? '（教师）' : '') + ' ▾';
+        chip.textContent = '👤 ' + user.name + ' ▾';
         var menu = document.createElement('span');
         menu.className = 'dl-chip-menu';
         if (user.role === 'admin') {
