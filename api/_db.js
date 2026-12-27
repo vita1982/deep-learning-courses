@@ -36,17 +36,28 @@ async function init() {
         content TEXT NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`;
+    await sql`CREATE TABLE IF NOT EXISTS roster (
+        student_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )`;
     await sql`CREATE INDEX IF NOT EXISTS idx_comments_chapter ON comments (chapter, created_at)`;
     await sql`CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at)`;
-    /* 种子教师账号：仅在设置了 ADMIN_PASSWORD 环境变量时创建 */
+    /* 教师账号：以 ADMIN_PASSWORD 环境变量为准，不存在则创建、不一致则同步 */
     const adminPass = process.env.ADMIN_PASSWORD;
     if (adminPass) {
-        const { rows } = await sql`SELECT id FROM users WHERE role = 'admin' LIMIT 1`;
+        const { rows } = await sql`SELECT id, password_hash FROM users WHERE role = 'admin' LIMIT 1`;
         if (rows.length === 0) {
             const hash = await bcrypt.hash(adminPass, 10);
             await sql`INSERT INTO users (student_id, name, password_hash, role)
                       VALUES ('admin', '教师', ${hash}, 'admin')
                       ON CONFLICT (student_id) DO NOTHING`;
+        } else {
+            const match = await bcrypt.compare(adminPass, rows[0].password_hash);
+            if (!match) {
+                const hash = await bcrypt.hash(adminPass, 10);
+                await sql`UPDATE users SET password_hash = ${hash} WHERE id = ${rows[0].id}`;
+            }
         }
     }
 }

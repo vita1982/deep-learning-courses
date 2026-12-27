@@ -19,11 +19,14 @@ module.exports = async function handler(req, res) {
             FROM comments c JOIN users u ON u.id = c.user_id
             ORDER BY c.created_at DESC
             LIMIT 200`;
+        const roster = await sql`
+            SELECT student_id, name, created_at FROM roster ORDER BY created_at ASC`;
 
         return json(res, 200, {
             users: users.rows,
             progress: progress.rows,
-            comments: comments.rows
+            comments: comments.rows,
+            roster: roster.rows
         });
     } catch (e) {
         return json(res, 500, { error: '服务器错误，请稍后重试' });

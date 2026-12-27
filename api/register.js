@@ -1,4 +1,4 @@
-/* 注册：学号 + 姓名 + 密码 + 班级口令 */
+/* 注册：仅限名册（roster）内的学号；姓名须与名册一致；无需班级口令 */
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const { sql, ensureDb, getBody, setSessionCookie, json } = require('./_db');
@@ -11,14 +11,7 @@ module.exports = async function handler(req, res) {
         const studentId = String(body.student_id || '').trim();
         const name = String(body.name || '').trim();
         const password = String(body.password || '');
-        const classKey = String(body.class_key || '');
 
-        if (!process.env.CLASS_KEY) {
-            return json(res, 503, { error: '系统暂未开放注册，请联系任课教师' });
-        }
-        if (classKey !== process.env.CLASS_KEY) {
-            return json(res, 403, { error: '班级口令不正确' });
-        }
         if (!/^[A-Za-z0-9_-]{2,32}$/.test(studentId)) {
             return json(res, 400, { error: '学号格式不正确（2~32 位字母、数字、下划线或连字符）' });
         }
@@ -32,20 +25,28 @@ module.exports = async function handler(req, res) {
             return json(res, 400, { error: '密码长度须为 6~64 位' });
         }
 
-        const hash = await bcrypt.hash(password, 10);
-        let userRow;
-        try {
-            const { rows } = await sql`
-                INSERT INTO users (student_id, name, password_hash)
-                VALUES (${studentId}, ${name}, ${hash})
-                RETURNING id, student_id, name, role`;
-            userRow = rows[0];
-        } catch (e) {
-            if (String(e.message || '').includes('unique')) {
-                return json(res, 409, { error: '该学号已注册，请直接登录' });
-            }
-            throw e;
+        /* 白名单校验：必须在教师导入的名册中，且姓名一致 */
+        const { rows: rosterRows } = await sql`
+            SELECT name FROM roster WHERE student_id = ${studentId} LIMIT 1`;
+        if (rosterRows.length === 0) {
+            return json(res, 403, { error: '该学号不在本课程名册中，如有疑问请联系任课教师' });
         }
+        if (rosterRows[0].name.replace(/\s+/g, '') !== name.replace(/\s+/g, '')) {
+            return json(res, 400, { error: '姓名与名册登记不一致，请填写本人真实姓名' });
+        }
+
+        const { rows: existRows } = await sql`
+            SELECT id FROM users WHERE student_id = ${studentId} LIMIT 1`;
+        if (existRows.length > 0) {
+            return json(res, 409, { error: '该学号已注册，请直接登录' });
+        }
+
+        const hash = await bcrypt.hash(password, 10);
+        const { rows } = await sql`
+            INSERT INTO users (student_id, name, password_hash)
+            VALUES (${studentId}, ${rosterRows[0].name}, ${hash})
+            RETURNING id, student_id, name, role`;
+        const userRow = rows[0];
 
         /* 注册成功即自动登录 */
         const token = crypto.randomBytes(32).toString('hex');

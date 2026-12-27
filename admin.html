@@ -90,10 +90,9 @@
                 <span class="msg-line" id="add-msg"></span>
             </div>
             <div class="box">
-                <h3>② 点名册批量导入（开课前预置）</h3>
-                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」两列表头；缺学号的行会被跳过。</p>
+                <h3>② 点名册批量导入（开课前预置名册）</h3>
+                <p class="tip">支持 .xlsx / .xls / .csv，须包含「学号」「姓名」两列表头，缺学号的行会被跳过。导入后学生即可在登录页自行注册（仅限名册内学号，姓名须与名册一致）。</p>
                 <input type="file" id="imp-file" accept=".xlsx,.xls,.csv">
-                <input type="text" id="imp-pwd" placeholder="统一初始密码（6~64 位，课堂上公布）">
                 <div id="imp-preview"></div>
                 <button class="act" id="imp-btn" type="button" disabled>开始导入</button>
                 <span class="msg-line" id="imp-msg"></span>
@@ -147,7 +146,8 @@
         });
         var cards = document.createElement('div');
         cards.className = 'cards';
-        [['注册学生', students.length], ['累计学习时长', Math.round(totalSec / 60) + ' 分钟'],
+        [['课程名册', (data.roster || []).length + ' 人'], ['注册学生', students.length],
+         ['累计学习时长', Math.round(totalSec / 60) + ' 分钟'],
          ['章节完成人次', doneCnt], ['留言总数', data.comments.length]].forEach(function (c) {
             var el = document.createElement('div');
             el.className = 'card';
@@ -219,6 +219,46 @@
                 }).catch(function () { alert('网络异常'); });
             });
             tdOp.appendChild(delUser);
+            tr.appendChild(tdOp);
+            tbody.appendChild(tr);
+        });
+        /* 名册中尚未注册的学生（灰色行 + 未注册徽标 + 移出名册） */
+        var registeredIds = {};
+        students.forEach(function (u) { registeredIds[u.student_id] = true; });
+        (data.roster || []).forEach(function (r) {
+            if (registeredIds[r.student_id]) return;
+            var tr = document.createElement('tr');
+            tr.style.color = '#94A3B8';
+            var tdSid = document.createElement('td'); tdSid.textContent = r.student_id;
+            var tdName = document.createElement('td'); tdName.textContent = r.name;
+            var tdReg = document.createElement('td');
+            var badge = document.createElement('span');
+            badge.style.cssText = 'color:#B45309;background:#FEF3C7;padding:1px 8px;border-radius:4px;font-size:12px;';
+            badge.textContent = '未注册';
+            tdReg.appendChild(badge);
+            tr.appendChild(tdSid); tr.appendChild(tdName); tr.appendChild(tdReg);
+            CHAPTERS.forEach(function () {
+                var td = document.createElement('td');
+                var n = document.createElement('span'); n.className = 'none'; n.textContent = '—';
+                td.appendChild(n); tr.appendChild(td);
+            });
+            var tdOp = document.createElement('td');
+            var delR = document.createElement('button');
+            delR.className = 'del';
+            delR.style.float = 'none';
+            delR.textContent = '移出名册';
+            delR.addEventListener('click', function () {
+                if (!confirm('确定把 ' + r.student_id + '（' + r.name + '）移出名册吗？')) return;
+                fetch('/api/admin/import', {
+                    method: 'DELETE', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ student_id: r.student_id })
+                }).then(function (resp) {
+                    if (resp.ok) tr.remove();
+                    else alert('移除失败');
+                }).catch(function () { alert('网络异常'); });
+            });
+            tdOp.appendChild(delR);
             tr.appendChild(tdOp);
             tbody.appendChild(tr);
         });
@@ -383,19 +423,17 @@
     });
 
     document.getElementById('imp-btn').addEventListener('click', function () {
-        var pwd = document.getElementById('imp-pwd').value;
         var msg = document.getElementById('imp-msg');
         var valid = impRows.filter(function (r) { return r.ok; })
             .map(function (r) { return { student_id: r.student_id, name: r.name }; });
         if (!valid.length) return;
-        if (pwd.length < 6 || pwd.length > 64) { setMsg(msg, '请填写 6~64 位统一初始密码', false); return; }
-        if (!confirm('将为 ' + valid.length + ' 名学生创建账号，初始密码统一为所填密码。\n已存在的学号会自动跳过。确认导入？')) return;
+        if (!confirm('将把 ' + valid.length + ' 名学生加入课程名册。\n名册中已存在的学号会自动跳过。确认导入？')) return;
         this.disabled = true;
         var btn = this;
         fetch('/api/admin/import', {
             method: 'POST', credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ initial_password: pwd, students: valid })
+            body: JSON.stringify({ students: valid })
         }).then(function (r) {
             return r.json().then(function (d) { return { ok: r.ok, d: d }; });
         }).then(function (res) {

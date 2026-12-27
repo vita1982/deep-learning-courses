@@ -62,17 +62,15 @@
     </form>
 
     <form id="form-register" style="display:none;" autocomplete="off">
-        <label for="rg-key">班级口令</label>
-        <input id="rg-key" type="password" placeholder="课程群内公布" required>
         <label for="rg-sid">学号</label>
         <input id="rg-sid" type="text" placeholder="将作为登录账号" required>
         <label for="rg-name">姓名</label>
-        <input id="rg-name" type="text" placeholder="真实姓名，用于学习统计" required>
+        <input id="rg-name" type="text" placeholder="须与课程名册登记一致" required>
         <label for="rg-pwd">设置密码</label>
         <input id="rg-pwd" type="password" placeholder="6~64 位" required>
         <label for="rg-pwd2">确认密码</label>
         <input id="rg-pwd2" type="password" placeholder="再次输入密码" required>
-        <p class="hint">注册成功后将自动登录；学习进度与留言会关联到本人账号。</p>
+        <p class="hint">仅限课程名册内的同学注册；注册成功后自动登录，学习进度与留言将关联到本人账号。</p>
         <button class="submit" type="submit">注 册</button>
     </form>
 
@@ -140,7 +138,6 @@
             showErr('两次输入的密码不一致'); return;
         }
         post('/api/register', {
-            class_key: document.getElementById('rg-key').value,
             student_id: document.getElementById('rg-sid').value.trim(),
             name: document.getElementById('rg-name').value.trim(),
             password: pwd
