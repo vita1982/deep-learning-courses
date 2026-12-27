@@ -122,7 +122,7 @@
         var table = document.createElement('table');
         var thead = document.createElement('thead');
         var htr = document.createElement('tr');
-        ['学号', '姓名', '注册时间'].concat(CHAPTERS.map(function (c) { return c[1]; })).forEach(function (t) {
+        ['学号', '姓名', '注册时间'].concat(CHAPTERS.map(function (c) { return c[1]; })).concat(['操作']).forEach(function (t) {
             var th = document.createElement('th'); th.textContent = t; htr.appendChild(th);
         });
         thead.appendChild(htr);
@@ -153,6 +153,24 @@
                 }
                 tr.appendChild(td);
             });
+            var tdOp = document.createElement('td');
+            var delUser = document.createElement('button');
+            delUser.className = 'del';
+            delUser.style.float = 'none';
+            delUser.textContent = '删除';
+            delUser.addEventListener('click', function () {
+                if (!confirm('确定删除学生 ' + u.student_id + '（' + u.name + '）的账号吗？\n其学习记录和留言将一并删除，不可恢复。')) return;
+                fetch('/api/admin/users', {
+                    method: 'DELETE', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ student_id: u.student_id })
+                }).then(function (r) {
+                    if (r.ok) { tr.remove(); }
+                    else { r.json().then(function (d) { alert(d.error || '删除失败'); }); }
+                }).catch(function () { alert('网络异常'); });
+            });
+            tdOp.appendChild(delUser);
+            tr.appendChild(tdOp);
             tbody.appendChild(tr);
         });
         table.appendChild(tbody);
